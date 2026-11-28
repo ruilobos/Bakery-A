@@ -43,8 +43,9 @@ python -m scripts.docs_lookup req "User roles"  # a requirements section (`stack
 
 ```bash
 # Host-side commands need Python 3.13, the image's (ADR-025): Django 5.2 will not install on 3.9
-pip install -r requirements.txt       # UTF-8; keep it out of Word, which re-encodes it
-pip install -r requirements-dev.txt   # pytest, ruff; never in the image (ADR-046)
+pip install -r requirements/dev.txt   # app + dev tooling, hashed (ADR-029); the image installs prod.txt
+                                      # edit only requirements/*.in (UTF-8, never in Word), then
+                                      # recompile all three with the uv commands in base.in's header
 cp .env.example .env                  # then fill it in: secrets come only from the environment (2.1)
 
 python scripts/launch_local.py        # pull main, rebuild, migrate, serve :8000 beside postgres:17

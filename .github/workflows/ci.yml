@@ -57,7 +57,8 @@ jobs:
           python-version: '3.13'
 
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        # The image's lock, so the checks see what the Dockerfile installs (ADR-029).
+        run: python -m pip install --require-hashes -r requirements/prod.txt
 
       - name: System check
         run: python manage.py check
@@ -84,11 +85,11 @@ jobs:
           persist-credentials: false
 
       - name: Install ruff
-        # At requirements-dev.txt's pin, so CI and local runs cannot drift apart;
+        # At requirements/dev.txt's pin, so CI and local runs cannot drift apart;
         # 6.12 replaces this with the install from the lock.
         run: |
-          spec="$(grep -E '^ruff==' requirements-dev.txt | cut -d ' ' -f 1)"
-          pipx install "${spec:?requirements-dev.txt pins no ruff}"
+          spec="$(grep -E '^ruff==' requirements/dev.txt | cut -d ' ' -f 1)"
+          pipx install "${spec:?requirements/dev.txt pins no ruff}"
 
       # The rule set, target version and exclusions are pyproject.toml's [tool.ruff]
       # (6.10, ADR-034).

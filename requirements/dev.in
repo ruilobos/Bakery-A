@@ -1,0 +1,12 @@
+# Dev tooling: tests and checks, on top of the runtime set (ADR-029). The
+# Dockerfile installs prod.txt, never this lock, so none of it reaches the image.
+# Compiled against base.txt; the commands are in base.in's header.
+-r base.in
+
+pytest          # test runner (6.23, ADR-034)
+pytest-django   # Django integration for pytest (6.23, ADR-034)
+pytest-cov      # pytest's coverage plugin (6.23, ADR-034)
+coverage        # the engine behind pytest-cov, set in pyproject.toml's [tool.coverage.run]; the 70% floor (6.22, ADR-031)
+ruff            # lint and format; CI's Lint job reads this lock's pin until 6.12 (6.10, ADR-034)
+djlint          # template lint and format; 6.11 wires it into CI (5.8, ADR-030, ADR-034)
+pip-audit       # audits the hashed locks for known CVEs, in CI (6.12, ADR-031)

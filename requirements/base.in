@@ -1,0 +1,18 @@
+# Runtime dependencies: what the app imports to run, in the image and everywhere
+# else (ADR-029). This file is the register: every line names its purpose and its
+# owning task, and a line without one is removed at the next recompile. Versions
+# live only in the generated .txt files, which are never edited by hand.
+#
+# Recompile all three locks after editing any .in file, base first, from the repo
+# root, with uv 0.13.10 (the Dockerfile's pin). --universal keeps the result the
+# same on whichever machine compiles it.
+#
+#   uv pip compile --generate-hashes --universal --python-version 3.13 requirements/base.in -o requirements/base.txt
+#   uv pip compile --generate-hashes --universal --python-version 3.13 -c requirements/base.txt requirements/dev.in -o requirements/dev.txt
+#   uv pip compile --generate-hashes --universal --python-version 3.13 -c requirements/base.txt requirements/prod.in -o requirements/prod.txt
+
+Django>=5.2,<5.3   # the framework, held on the 5.2 LTS line until the hop to 6.2 LTS (19.4, ADR-025)
+django-environ     # reads settings from the environment, DATABASE_URL through env.db() (2.1, ADR-025)
+gunicorn           # the WSGI server the image runs (19.4, ADR-025, ADR-036)
+psycopg[binary]    # PostgreSQL driver, psycopg 3 (19.4, ADR-025)
+whitenoise         # serves the collected static files (19.4, ADR-025)
