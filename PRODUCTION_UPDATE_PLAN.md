@@ -71,7 +71,7 @@ The flow is one-directional: **open question → decided → ADR → tasks here.
 | [16](#epic-16--ai-insights--alerts-service) | AI insights & alerts service | `feature-ai-insights-service` | Not started | 13 | Epic 11 |
 | [17](#epic-17--batch--lot-traceability) | Batch & lot traceability | `feature-traceability` | Not started | 14 | Epic 3, roadmap 10.8 |
 | [18](#epic-18--allergen-data) | Allergen data | `feature-allergen-data` | Not started | 6 | Epics 3, 17, roadmap 10.12 |
-| [19](#epic-19--runtime--dependency-upgrade) | Runtime & dependency upgrade | `stack-runtime-upgrade` | In progress | 17 | Epic 2's first part — [Run order](#run-order) |
+| [19](#epic-19--runtime--dependency-upgrade) | Runtime & dependency upgrade | `stack-runtime-upgrade` | In progress | 18 | Epic 2's first part — [Run order](#run-order) |
 
 ## Execution order
 
@@ -167,7 +167,9 @@ before its first task starts. Until then the loop stops there, as it does at `Bl
 - **Elsewhere:** **19.11** inside 12.2, which provisions the Railway Postgres it pins. **2.14**
   after Epic 12 provides a TLS endpoint, since end-to-end HTTPS cannot be
   confirmed without one. **2.24** before Epic 12 serves traffic: without it, 2.4's redirect loops
-  behind Railway's proxy. **2.5** with 13.3, its pair.
+  behind Railway's proxy. **2.5** with 13.3, its pair. **19.18** in whichever step's run order
+  covers H2 2027: not before Django 6.2 ships (due 6 April 2027), and merged before 5.2's extended
+  support ends in April 2028 (ADR-025).
 
 ## Milestone: first production release scope
 
@@ -848,11 +850,12 @@ manual pass over every screen. Accepted deliberately; 19.1 is what makes it defe
 | 19.10 | Make `docker-compose.yaml` run as written: an explicit `postgres:17` service, a `web` service **built from the repo's `Dockerfile`** (`build: .`, not a pulled image), app and DB as separate services, on the compose project's own network — no external `bakery_simple`, no undefined `my_network` | **Done** 2026-09-27 | ADR-026, ADR-014, ADR-007, ADR-043 · PR #25 |
 | 19.11 | Confirm the Railway Postgres service is pinned to 17 when provisioned | Not started | ADR-026; executed inside 12.2 — listed here so the pin isn't lost between epics |
 | 19.12 | Convert `requirements.txt` into `requirements/{base,dev,prod}.in` and generate pinned, hashed `.txt` files with `uv pip compile`; point the `Dockerfile` at them — a **pinned** `uv`, then `uv pip install --system --require-hashes -r requirements/prod.txt` — and delete the root file | **Done** 2026-11-28 | ADR-029, ADR-046, ADR-025, ADR-031, ADR-034 · PR #67 |
-| 19.13 | Diary the Django 6.2 LTS upgrade for H2 2027 | Not started | ADR-025. 5.2's extended support ends **April 2028** — scheduled work, not optional. Python 3.13 already spans it, so it is a Django-only move; evaluate 3.14 then |
+| 19.13 | Diary the Django 6.2 LTS upgrade for H2 2027 | **Done** 2026-11-28 | ADR-025 · PR #68 |
 | 19.14 | ~~Replace `STATICFILES_STORAGE` with a `STORAGES` dict defining **both** `"default"` and `"staticfiles"`, keeping whitenoise's `CompressedManifestStaticFilesStorage` on the latter~~ | **Absorbed into 19.4** | ADR-027. `STORAGES` does not exist before 4.2, and 5.1 ignores `STATICFILES_STORAGE`, so it ships with the version change. 19.4's row carries it and its check |
 | 19.15 | Confirm the ADR-027 capabilities are actually available and working on the upgraded stack | Not started | ADR-027. A short verification: middleware, functional constraints, constraint validation, `as_field_group`, `{% querystring %}`, connection pool, `pg_stat_statements`. Cheap here, expensive to discover missing halfway through Epic 3 or 5 |
 | 19.16 | ~~Change the `Dockerfile` to install a **pinned** `uv`, then `uv pip install --system --require-hashes -r requirements/prod.txt`~~ | **Absorbed into 19.12** | ADR-029. Deleting the root `requirements.txt` breaks the `Dockerfile`'s install unless it moves in the same PR; 19.12's row carries it |
 | 19.17 | Add a lock-drift check to CI: recompile the `.in` files and fail the PR if the committed `.txt` files differ | Not started | ADR-029. Extends 1.11 (or 6.12). Without it the generated files are only as fresh as the last person who remembered |
+| 19.18 | **The 6.2 hop, in one PR, in H2 2027:** Django 5.2 LTS → 6.2 LTS. First clear 5.2's `RemovedInDjango*Warning`s under `-Wall`, as 19.1 did on 3.2; then move `requirements/base.in`'s pin to `Django>=6.2,<6.3`, recompile all three locks, and verify by hand. Evaluate Python 3.14 in the same pass | Not started | ADR-025. **Merge before April 2028**, when 5.2's extended support ends; 6.2 final is due 6 April 2027 (Django's roadmap, checked 2026-11-28). 6.2 takes Python 3.12–3.15, so the hop needs no Python change — but 3.13's security support ends October 2029, before 6.2's April 2030, so the 3.14 evaluation is owed, not optional |
 
 ---
 
@@ -886,7 +889,7 @@ are not in this file are open decisions in [roadmap.md](docs/roadmap.md).
 | 022 — Receipts drive cost; lines accept a material or a base recipe | 3.59–3.62, 4.16, 4.17, 5.20, 6.20, 6.21, 17.1, 18.3 |
 | 023 — Dashboard overview; settings as self-administration | 4.18, 5.18, 5.19, 14.6, and replacing the broken user-delete view (6.7) |
 | 024 — MoSCoW pass | 5.9, 5.21 + 3.63, Epic 18, 13.10, 17.14 |
-| 025 — Django 5.2 LTS on Python 3.13 | 19.1, 19.4 (absorbing 19.2, 19.3, 19.6–19.9), 19.5, 19.12, 19.13; 1.4 ✅; `runtime.txt` removal in 19.4 |
+| 025 — Django 5.2 LTS on Python 3.13 | 19.1, 19.4 (absorbing 19.2, 19.3, 19.6–19.9), 19.5, 19.12, 19.13, 19.18 (the 6.2 hop); 1.4 ✅; `runtime.txt` removal in 19.4 |
 | 026 — PostgreSQL 17 pinned everywhere | 19.10, 19.11, and the version constraint on 3.44–3.48 |
 | 027 — Adopt the capabilities the upgrade unlocks | 2.17, 2.18, 3.58, 3.64–3.69, 5.22, 5.23, 7.19, 7.20, 13.11, 19.4 (absorbing 19.14), 19.15; **reshapes** 2.6/2.7, **reduces** 5.10/5.12 |
 | 028 — Backend architecture | 2.1, 2.19–2.23, 4.19, 4.20, 5.24, 7.21, 7.22, 11.16; **rescopes** 1.5 and 4.1, **cancels** 4.15, **supersedes** 2.10 by 4.5 + 2.23 |
