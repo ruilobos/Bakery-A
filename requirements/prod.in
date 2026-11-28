@@ -1,0 +1,5 @@
+# Production: what the Dockerfile installs (ADR-029). Nothing but the runtime set
+# for now, and that is intended, not an omission: prod.txt is a named lock that
+# structurally cannot pick up dev tooling, and production-only packages join here.
+# Compiled against base.txt; the commands are in base.in's header.
+-r base.in

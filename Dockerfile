@@ -1,5 +1,6 @@
 # Use the official Python image from the Docker Hub. The only place the Python
-# version is set (ADR-025): CI's Django checks follow it.
+# version is set (ADR-025): CI's Django checks and the locks' --python-version
+# (requirements/base.in) follow it.
 FROM python:3.13-slim
 
 # Set environment variables
@@ -12,10 +13,13 @@ ENV DJANGO_SETTINGS_MODULE bakery.settings.base
 # Set work directory
 WORKDIR /code
 
-# Install dependencies
-COPY requirements.txt /code/
-RUN pip install --upgrade pip
-RUN pip install -r requirements.txt
+# Install dependencies from the production lock (ADR-029). uv is build tooling,
+# pinned here by version and digest, never a requirement. --require-hashes fails
+# the build on any artifact that does not match the lock instead of shipping it.
+# Only prod.txt is copied, so editing the other locks leaves this layer cached.
+COPY --from=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f /uv /bin/uv
+COPY requirements/prod.txt /code/requirements/
+RUN uv pip install --system --no-cache --require-hashes -r requirements/prod.txt
 
 # Copy project
 COPY . /code/

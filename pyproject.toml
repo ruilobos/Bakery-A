@@ -1,5 +1,5 @@
 # Tool configuration only (ADR-034): never a [project] or [build-system] table,
-# and no dependencies, which live in requirements files (ADR-029, ADR-046).
+# and no dependencies, which live in requirements/*.in (ADR-029).
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "bakery.settings.test"
@@ -19,7 +19,7 @@ omit = [
     "*/test_*.py",
 ]
 
-# ruff lints and formats (ADR-034) at the version pinned in requirements-dev.txt,
+# ruff lints and formats (ADR-034) at the version pinned in requirements/dev.txt,
 # whose default rule set is the one enforced. Line length and quote style stay at
 # the formatter's defaults, black's style.
 [tool.ruff]

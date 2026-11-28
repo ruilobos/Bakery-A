@@ -218,13 +218,77 @@ def test_the_image_build_sets_each_required_variable_on_its_run_line_only():
     assert [key for key in REQUIRED if re.search(rf"\b{key}\b", persisted)] == []
 
 
+def test_the_image_installs_the_production_lock_by_hash_with_a_pinned_uv():
+    # ADR-029: uv is pinned build tooling, and --require-hashes turns the lock's pins
+    # into an integrity check. A floating uv, a dropped flag or a second install
+    # would all leave CI's Docker build green.
+    instructions = dockerfile_instructions()
+    uv = r"COPY --from=ghcr\.io/astral-sh/uv:\d+\.\d+\.\d+@sha256:[0-9a-f]{64} /uv /bin/uv"
+    [install] = [i for i in instructions if "pip install" in i]
+    words = install.split()
+
+    assert [i for i in instructions if re.fullmatch(uv, i)] != []
+    assert words[:4] == ["RUN", "uv", "pip", "install"]
+    assert "--require-hashes" in words
+    assert words[-2:] == ["-r", "requirements/prod.txt"]
+
+
+REQUIREMENTS = ROOT / "requirements"
+# A purpose, then the owning task first in the closing parentheses: "(6.23, ADR-034)".
+OWNED = re.compile(r"\S.* \(\d+\.\d+\b[^)]*\)")
+
+
+def requirement_lines(path):
+    # (requirement, comment) for each requirement in an .in file, leaving out the
+    # -r/-c includes and whole-line comments.
+    for line in path.read_text(encoding="utf-8").splitlines():
+        requirement, _, comment = line.partition("#")
+        if requirement.strip() and not requirement.lstrip().startswith("-"):
+            yield requirement.strip(), comment.strip()
+
+
+def package_name(requirement):
+    # The normalised name (PEP 503), as uv writes it into a lock.
+    name = re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", requirement).group()
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def test_every_requirement_names_its_purpose_and_owning_task():
+    # ADR-029 rule 4: the .in file is the register. A line without its comment is
+    # removed at the next recompile, not researched later.
+    lines = [
+        (path.name, requirement, comment)
+        for path in sorted(REQUIREMENTS.glob("*.in"))
+        for requirement, comment in requirement_lines(path)
+    ]
+
+    assert len(lines) >= 5
+    assert [(n, r) for n, r, comment in lines if not OWNED.fullmatch(comment)] == []
+
+
+def test_the_production_lock_carries_no_dev_tooling():
+    # ADR-029 rule 2: prod.txt, the lock the image installs, structurally cannot pick
+    # up anything dev.in adds on top of the runtime set.
+    tooling = {package_name(r) for r, _ in requirement_lines(REQUIREMENTS / "dev.in")}
+    prod = (REQUIREMENTS / "prod.txt").read_text(encoding="utf-8")
+    pins = re.findall(r"^[a-z0-9][a-z0-9._-]*(?===)", prod, re.MULTILINE)
+    locked = {package_name(pin) for pin in pins}
+
+    assert "pytest" in tooling and "django" in locked
+    assert tooling & locked == set()
+
+
 def test_an_audit_event_is_one_bare_line_that_does_not_propagate():
     # ADR-052: the JSON object is the whole line, written once, by its own handler.
+    # pytest 9 adds its capture handlers to non-propagating loggers too, so the one
+    # handler counted is the one that is not pytest's (19.12).
     logger = logging.getLogger("bakery.audit")
-    [handler] = logger.handlers
+    ours = [h for h in logger.handlers if not type(h).__module__.startswith("_pytest")]
+    [handler] = ours
     line = '{"action": "delete"}'
     record = logger.makeRecord(logger.name, logging.INFO, __file__, 0, line, None, None)
 
+    assert handler.name == "audit"
     assert isinstance(handler, logging.StreamHandler)
     assert handler.format(record) == line
     assert logger.propagate is False
