@@ -20,7 +20,7 @@ deliberately not repeated here.
 | Layer | Current | Decision | ADR |
 |---|---|---|---|
 | Python | 3.13: the `Dockerfile`'s `python:3.13-slim`, which CI's `Django checks` follows; `runtime.txt` deleted (19.4) | **3.13** — spans Django 5.2 and 6.2. `python:3.13-slim` is the single source; `runtime.txt` deleted | [025](decisions.md) |
-| Django | 5.2 LTS (19.4) | **5.2 LTS, direct from 3.2** (no 4.2 stop), supported to April 2028. Next hop 6.2 LTS, H2 2027 | [025](decisions.md) |
+| Django | 5.2 LTS (19.4) | **5.2 LTS, direct from 3.2** (no 4.2 stop), supported to April 2028. Next hop 6.2 LTS, H2 2027 (19.18) | [025](decisions.md) |
 | Database | PostgreSQL; `postgres:17` in `docker-compose.yaml` (19.10); the home-server production database unpinned (Railway's pin is 19.11) | **PostgreSQL 17**, pinned identically local and production. Majors must match | [026](decisions.md) |
 | DB topology | Separate Postgres container from the app | **Always separate services** — never bundled in one image | [007](decisions.md) |
 | Multi-tenancy | None — single-bakery schema | **Shared database, row-level tenant isolation** via a `Bakery` FK on every business table | [006](decisions.md)/[008](decisions.md) |
