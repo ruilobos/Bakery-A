@@ -5,7 +5,9 @@
 #
 # Recompile all three locks after editing any .in file, base first, from the repo
 # root, with uv 0.13.10 (the Dockerfile's pin). --universal keeps the result the
-# same on whichever machine compiles it.
+# same on whichever machine compiles it. CI's Lock drift job runs the lines below
+# as written and fails a PR whose committed locks differ from what they produce,
+# so each stays one line starting "#   uv pip compile" (19.17).
 #
 #   uv pip compile --generate-hashes --universal --python-version 3.13 requirements/base.in -o requirements/base.txt
 #   uv pip compile --generate-hashes --universal --python-version 3.13 -c requirements/base.txt requirements/dev.in -o requirements/dev.txt

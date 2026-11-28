@@ -46,6 +46,7 @@ python -m scripts.docs_lookup req "User roles"  # a requirements section (`stack
 pip install -r requirements/dev.txt   # app + dev tooling, hashed (ADR-029); the image installs prod.txt
                                       # edit only requirements/*.in (UTF-8, never in Word), then
                                       # recompile all three with the uv commands in base.in's header
+                                      # (CI: Lock drift fails a PR whose locks do not match)
 cp .env.example .env                  # then fill it in: secrets come only from the environment (2.1)
 
 python scripts/launch_local.py        # pull main, rebuild, migrate, serve :8000 beside postgres:17
