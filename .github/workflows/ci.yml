@@ -1,11 +1,11 @@
-# Minimal CI — tasks 1.11, 1.13, 1.21 and 6.10 (ADR-011, as amended by ADR-044
-# and ADR-045).
+# Minimal CI — tasks 1.11, 1.13, 1.21, 6.10 and 19.17 (ADR-011, as amended by
+# ADR-044 and ADR-045; ADR-029 for the locks).
 #
 # Every PR into `main` or `production` gets the Django system check, a check for
 # missing migrations, a check that template static references resolve, ruff's
-# lint and format checks, a `docker build` of the deploy image (ADR-004) and the
-# `scripts/` tooling tests. Each job is its own check, advisory until 6.13 makes
-# them required.
+# lint and format checks, a `docker build` of the deploy image (ADR-004), the
+# `scripts/` tooling tests and a check that the hashed locks match their `.in`
+# files. Each job is its own check, advisory until 6.13 makes them required.
 #
 # No app test run and no deploy step: 6.12 extends this workflow with the test
 # suite rather than replacing it, and there is no host yet. When there is, deploys
@@ -130,3 +130,53 @@ jobs:
       - name: scripts/ tests
         # When 6.23 swaps the runner, scripts/ must stay collected (ADR-044).
         run: python3 -m unittest discover -s scripts -t .
+
+  locks:
+    name: Lock drift
+    # The .txt locks are generated from the .in files and never edited by hand
+    # (ADR-029), so recompiling them must reproduce the committed files byte for
+    # byte: a difference is a PR that changed one side without the other. uv
+    # prefers the versions a lock already pins, so a new upstream release alone
+    # does not fail this; taking those is ADR-029's monthly refresh. It keeps a
+    # pin's hashes as they are, too, so an edit inside one pin's entry passes
+    # (19.19).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        # Copied out of the image the Dockerfile copies it from, so the pin keeps
+        # one home, version and digest, and the locks are compiled here by the uv
+        # that installs them in the image.
+        run: |
+          image="$(sed -n 's|^COPY --from=\(ghcr\.io/astral-sh/uv:[^ ]*\) /uv /bin/uv$|\1|p' Dockerfile)"
+          container="$(docker create "${image:?the Dockerfile copies no uv binary}")"
+          mkdir -p "$RUNNER_TEMP/uv"
+          docker cp "$container:/uv" "$RUNNER_TEMP/uv/uv"
+          docker rm "$container"
+          "$RUNNER_TEMP/uv/uv" --version
+          echo "$RUNNER_TEMP/uv" >> "$GITHUB_PATH"
+
+      - name: Recompile the locks
+        # base.in's header is the one record of the compile commands, run here as
+        # written, so a change to them reaches this check without a second copy.
+        # uv also prints each lock it writes; that copy is dropped, and the trace
+        # and any error still reach the log on stderr.
+        run: |
+          commands="$(sed -n 's/^#   \(uv pip compile .*\)$/\1/p' requirements/base.in)"
+          bash -eux -c "${commands:?requirements/base.in documents no uv pip compile command}" >/dev/null
+
+      - name: Committed locks match
+        run: |
+          drift="$(git status --porcelain -- requirements/)"
+          if [ -n "$drift" ]; then
+            printf '%s\n' "$drift"
+            git diff -- requirements/
+            echo "::error::The committed locks differ from a fresh compile of requirements/*.in. Run the commands in requirements/base.in's header and commit what they write."
+            exit 1
+          fi

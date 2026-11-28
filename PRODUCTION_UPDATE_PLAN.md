@@ -71,7 +71,7 @@ The flow is one-directional: **open question → decided → ADR → tasks here.
 | [16](#epic-16--ai-insights--alerts-service) | AI insights & alerts service | `feature-ai-insights-service` | Not started | 13 | Epic 11 |
 | [17](#epic-17--batch--lot-traceability) | Batch & lot traceability | `feature-traceability` | Not started | 14 | Epic 3, roadmap 10.8 |
 | [18](#epic-18--allergen-data) | Allergen data | `feature-allergen-data` | Not started | 6 | Epics 3, 17, roadmap 10.12 |
-| [19](#epic-19--runtime--dependency-upgrade) | Runtime & dependency upgrade | `stack-runtime-upgrade` | In progress | 18 | Epic 2's first part — [Run order](#run-order) |
+| [19](#epic-19--runtime--dependency-upgrade) | Runtime & dependency upgrade | `stack-runtime-upgrade` | In progress | 19 | Epic 2's first part — [Run order](#run-order) |
 
 ## Execution order
 
@@ -568,7 +568,7 @@ All need Epic 19 landed. Each replaces something this epic would otherwise hand-
 | ID | Task | Status | Notes |
 |---|---|---|---|
 | 6.12 | Extend the Epic 1 workflow (don't replace it) with: install from the hashed lock, the real test suite, `ruff` + `djlint`, `pip-audit` | Not started | ADR-011, shape fixed by ADR-031. **No CodeQL/Trivy** this release. Coverage is 6.22, deliberately separate. **From 6.23 the suite needs a database:** `django_db` tests want a `postgres:17` service (ADR-026), and until 19.12's lock the install is `requirements-dev.txt` (ADR-046). **`ruff` already gates from 6.10:** the `Lint` job runs `ruff check` and `ruff format --check`, with ruff pipx-installed at `requirements-dev.txt`'s pin, so 6.12 only moves that install onto the lock |
-| 6.13 | Enable required status checks on `main` and `production`, blocking merge when checks fail | Not started | ADR-010. **This is also the deploy gate** — see 6.14. On both branches, require 1.11's `Django checks`, `Lint` and `Docker build`, and 1.21's `Tooling tests`; on `production`, also 1.10's `Validate release PR` check (ADR-042) |
+| 6.13 | Enable required status checks on `main` and `production`, blocking merge when checks fail | Not started | ADR-010. **This is also the deploy gate** — see 6.14. On both branches, require 1.11's `Django checks`, `Lint` and `Docker build`, 1.21's `Tooling tests` and 19.17's `Lock drift`; on `production`, also 1.10's `Validate release PR` check (ADR-042) |
 | 6.14 | Block deployments when checks fail | Not started | **Satisfied by 6.13, not a second mechanism** — ADR-031. `production` only advances by merge and Railway deploys only what lands there. The work is *verifying* that chain end to end (attempt a failing merge, confirm no deploy fires) |
 | 6.15 | Run the unit suite on every PR into `main` as the feature-branch gate | Not started | ADR-014 — the automated half of the test split; integration verification of merged `main` stays manual against `docker-compose`. Part of 6.12 |
 | 6.26 | Gate `0.y.z` releases on local verification: a release-PR body recording the commit verified, the launcher's result and the screens exercised; then open `Release v0.1.0` through it and confirm `publish` tags and releases it | **Done** 2026-10-30 | ADR-050, ADR-042, ADR-041, ADR-014 · PR #44, PR #45 (`v0.1.0`) |
@@ -854,8 +854,9 @@ manual pass over every screen. Accepted deliberately; 19.1 is what makes it defe
 | 19.14 | ~~Replace `STATICFILES_STORAGE` with a `STORAGES` dict defining **both** `"default"` and `"staticfiles"`, keeping whitenoise's `CompressedManifestStaticFilesStorage` on the latter~~ | **Absorbed into 19.4** | ADR-027. `STORAGES` does not exist before 4.2, and 5.1 ignores `STATICFILES_STORAGE`, so it ships with the version change. 19.4's row carries it and its check |
 | 19.15 | Confirm the ADR-027 capabilities are actually available and working on the upgraded stack | **Done** 2026-11-28 | ADR-027 · PR #69 |
 | 19.16 | ~~Change the `Dockerfile` to install a **pinned** `uv`, then `uv pip install --system --require-hashes -r requirements/prod.txt`~~ | **Absorbed into 19.12** | ADR-029. Deleting the root `requirements.txt` breaks the `Dockerfile`'s install unless it moves in the same PR; 19.12's row carries it |
-| 19.17 | Add a lock-drift check to CI: recompile the `.in` files and fail the PR if the committed `.txt` files differ | Not started | ADR-029. Extends 1.11 (or 6.12). Without it the generated files are only as fresh as the last person who remembered |
+| 19.17 | Add a lock-drift check to CI: recompile the `.in` files and fail the PR if the committed `.txt` files differ | **Done** 2026-11-28 | ADR-029 |
 | 19.18 | **The 6.2 hop, in one PR, in H2 2027:** Django 5.2 LTS → 6.2 LTS. First clear 5.2's `RemovedInDjango*Warning`s under `-Wall`, as 19.1 did on 3.2; then move `requirements/base.in`'s pin to `Django>=6.2,<6.3`, recompile all three locks, and verify by hand. Evaluate Python 3.14 in the same pass | Not started | ADR-025. **Merge before April 2028**, when 5.2's extended support ends; 6.2 final is due 6 April 2027 (Django's roadmap, checked 2026-11-28). 6.2 takes Python 3.12–3.15, so the hop needs no Python change — but 3.13's security support ends October 2029, before 6.2's April 2030, so the 3.14 evaluation is owed, not optional |
+| 19.19 | Make the lock-drift check catch an edit inside one pin's entry: a recompile keeps a committed pin's version **and hashes**, so an added, changed or removed `--hash`, or a version changed without its hashes, passes 19.17's `Lock drift` | Not started | ADR-029 rules 3–4. `uv` 0.13.10 has no flag against the reuse (19.17). Recompiling over a hash-stripped copy repairs all four cases, but then CI and `base.in`'s documented commands must strip alike: otherwise a wheel uploaded late to a pinned release fails CI while the local recompile changes nothing |
 
 ---
 
@@ -893,7 +894,7 @@ are not in this file are open decisions in [roadmap.md](docs/roadmap.md).
 | 026 — PostgreSQL 17 pinned everywhere | 19.10, 19.11, and the version constraint on 3.44–3.48 |
 | 027 — Adopt the capabilities the upgrade unlocks | 2.17, 2.18, 3.58, 3.64–3.69, 5.22, 5.23, 7.19, 7.20, 13.11, 19.4 (absorbing 19.14), 19.15; **reshapes** 2.6/2.7, **reduces** 5.10/5.12 |
 | 028 — Backend architecture | 2.1, 2.19–2.23, 4.19, 4.20, 5.24, 7.21, 7.22, 11.16; **rescopes** 1.5 and 4.1, **cancels** 4.15, **supersedes** 2.10 by 4.5 + 2.23 |
-| 029 — `uv pip compile`; the `.in` file is the register | 19.12 (absorbing 19.16), 19.17, the `Pillow` removal in 19.4 and its return in 13.1, and 5.25 |
+| 029 — `uv pip compile`; the `.in` file is the register | 19.12 (absorbing 19.16), 19.17, 19.19, the `Pillow` removal in 19.4 and its return in 13.1, and 5.25 |
 | 030 — Frontend: partials, Bootstrap 5.3, HTMX, no build step | 5.1–5.8, 5.25, 6.11 |
 | 031 — Operations: coverage-gated CI, git-watch deploys, Sentry EU, two backup tracks | 3.38, 3.40, 3.70–3.72, 6.12, 6.14, 6.22, 7.2, 7.5, 7.15, 7.23, 11.13, 12.9, 12.11, 12.12 |
 | 032 — One shared `RecipeLine`; tenant-scoped categories | 3.19, 3.26, 3.73, 3.74, 18.3; **corrects** 3.42 and 4.14 |
