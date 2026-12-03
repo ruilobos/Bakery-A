@@ -9,6 +9,7 @@ from unittest import mock
 import environ
 import pytest
 from django.core.exceptions import ImproperlyConfigured
+from django.urls import URLResolver, get_resolver, resolve
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / "bakery" / "settings"
@@ -292,3 +293,57 @@ def test_an_audit_event_is_one_bare_line_that_does_not_propagate():
     assert isinstance(handler, logging.StreamHandler)
     assert handler.format(record) == line
     assert logger.propagate is False
+
+
+# 2.17: every view needs a signed-in user, but for the few marked otherwise
+# (ADR-027).
+
+AUTHENTICATION = "django.contrib.auth.middleware.AuthenticationMiddleware"
+LOGIN_REQUIRED = "django.contrib.auth.middleware.LoginRequiredMiddleware"
+
+# Every view a signed-out visitor reaches, by URL name. One joins only by decision:
+# 16.10's results callback is the next the backlog plans.
+SIGNED_OUT = {
+    "core:cover",
+    # Django marks its own sign-in pages. `login` is routed twice: the throttled
+    # form (2.22), then django.contrib.auth.urls' own at the same path.
+    "login",
+    "admin:login",
+    # Routed by django.contrib.auth.urls: 5.24 templates them, and they send no
+    # email until 7.21.
+    "password_reset",
+    "password_reset_done",
+    "password_reset_confirm",
+    "password_reset_complete",
+}
+
+
+def test_base_requires_a_login_once_it_knows_the_user():
+    middleware = load_base(REQUIRED).MIDDLEWARE
+
+    assert middleware[middleware.index(AUTHENTICATION) + 1] == LOGIN_REQUIRED
+
+
+def views(patterns, namespace=""):
+    # (name, view) for every route, its name prefixed with its namespaces.
+    for entry in patterns:
+        if isinstance(entry, URLResolver):
+            prefix = f"{namespace}{entry.namespace}:" if entry.namespace else namespace
+            yield from views(entry.url_patterns, prefix)
+        else:
+            yield f"{namespace}{entry.name}", entry.callback
+
+
+def test_only_the_named_views_answer_a_signed_out_visitor():
+    exempt = {
+        name
+        for name, view in views(get_resolver().url_patterns)
+        if not getattr(view, "login_required", True)
+    }
+
+    assert exempt == SIGNED_OUT
+
+
+def test_the_sign_in_page_answers_a_signed_out_visitor(settings):
+    # Or the middleware would send every visitor round in a loop.
+    assert resolve(settings.LOGIN_URL).func.login_required is False

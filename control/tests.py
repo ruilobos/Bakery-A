@@ -24,6 +24,7 @@ from pytest_django.asserts import assertContains, assertNotContains
 from accounts import throttle
 from accounts.models import LoginThrottle
 from bakery.admin import MirrorBulkDeletions
+from control import urls as control_urls
 from control.models import (
     BaseRecipe,
     Bs_Ingredients,
@@ -60,11 +61,21 @@ def export_rows(client, url_name, filename):
     return list(csv.reader(io.StringIO(response.content.decode())))
 
 
+@pytest.fixture
+def signed_in(client):
+    # Every control view needs a signed-in user (2.17). An ordinary account, so no
+    # test passes on a privilege the view should be checking (2.7).
+    user = get_user_model().objects.create_user("clerk")
+    client.force_login(user)
+    return user
+
+
 # Each recipe and product gets two ingredient lines: a to-many in values_list
 # would write one row per line, which is why 1.17 drops the column rather than
 # restoring it.
 
 
+@pytest.mark.usefixtures("signed_in")
 def test_base_recipe_export_writes_one_row_per_recipe(client, raw_materials):
     recipe = BaseRecipe.objects.create(name="Dough", recipe_yield=2, yield_unit="KG")
     for material in raw_materials:
@@ -81,6 +92,7 @@ def test_base_recipe_export_writes_one_row_per_recipe(client, raw_materials):
     ]
 
 
+@pytest.mark.usefixtures("signed_in")
 def test_product_export_writes_one_row_per_product(client, raw_materials):
     product = Product.objects.create(
         name="Cake",
@@ -123,6 +135,7 @@ def test_every_recipe_line_property_reads_fields_the_model_has():
     }
 
 
+@pytest.mark.usefixtures("signed_in")
 def test_products_page_renders_its_recipe_lines(client, raw_materials):
     product = Product.objects.create(
         name="Cake",
@@ -147,6 +160,7 @@ def test_products_page_renders_its_recipe_lines(client, raw_materials):
 # keyed by primary key because two products may share a name.
 
 
+@pytest.mark.usefixtures("signed_in")
 def test_products_page_shows_each_products_vat_as_a_percentage(client):
     for vat in (Decimal("0.23"), Decimal("0.06")):
         Product.objects.create(
@@ -164,6 +178,7 @@ def test_products_page_shows_each_products_vat_as_a_percentage(client):
     assertContains(response, "<td>6.00</td>", count=1)
 
 
+@pytest.mark.usefixtures("signed_in")
 def test_base_recipe_page_renders_its_cost(client, raw_materials):
     recipe = BaseRecipe.objects.create(name="Dough", recipe_yield=2, yield_unit="KG")
     for material in raw_materials:
@@ -197,7 +212,7 @@ def audit_events(caplog):
 
 
 @pytest.fixture
-def post(client, django_capture_on_commit_callbacks):
+def post(client, signed_in, django_capture_on_commit_callbacks):
     # Events are logged on commit, and each test runs inside a transaction.
     def post(url_name, *args, data=None):
         with django_capture_on_commit_callbacks(execute=True):
@@ -219,9 +234,9 @@ def without_time(event):
     return event
 
 
-def delete_event(model, pk):
+def delete_event(actor, model, pk):
     target = {"model": model._meta.label_lower, "pk": pk}
-    return {"action": "delete", "actor": None, "target": target}
+    return {"action": "delete", "actor": actor.pk, "target": target}
 
 
 def base_recipe(materials):
@@ -278,7 +293,7 @@ def product_line(materials):
     ],
 )
 def test_each_delete_view_logs_one_delete_event(
-    post, audit_events, raw_materials, url_name, make
+    post, audit_events, signed_in, raw_materials, url_name, make
 ):
     target = make(raw_materials)
     model, pk = type(target), target.pk
@@ -288,12 +303,12 @@ def test_each_delete_view_logs_one_delete_event(
     assert response.status_code == 302
     assert not model.objects.filter(pk=pk).exists()
     assert [without_time(event) for event in audit_events()] == [
-        delete_event(model, pk)
+        delete_event(signed_in, model, pk)
     ]
 
 
 def test_user_delete_logs_the_raw_material_it_actually_deletes(
-    post, audit_events, raw_materials
+    post, audit_events, signed_in, raw_materials
 ):
     # Until 6.7, User_Delete's model is RawMaterial; the event names what went.
     material = raw_materials[0]
@@ -301,11 +316,11 @@ def test_user_delete_logs_the_raw_material_it_actually_deletes(
     post("users_delete", material.pk)
 
     assert [without_time(event) for event in audit_events()] == [
-        delete_event(RawMaterial, material.pk)
+        delete_event(signed_in, RawMaterial, material.pk)
     ]
 
 
-def test_user_create_logs_the_new_user(post, audit_events):
+def test_user_create_logs_the_new_user(post, audit_events, signed_in):
     data = {"username": "baker", "password": "x", "date_joined": "2026-11-01 08:00"}
 
     assert post("users_create", data=data).status_code == 302
@@ -314,15 +329,18 @@ def test_user_create_logs_the_new_user(post, audit_events):
     assert [without_time(event) for event in audit_events()] == [
         {
             "action": "create",
-            "actor": None,
+            "actor": signed_in.pk,
             "target": {"model": "auth.user", "pk": user.pk},
         }
     ]
 
 
-def test_user_update_logs_the_names_of_the_changed_fields(post, audit_events, baker):
-    # An anonymous request making a superuser: 2.7's problem, now on record.
-    # date_joined's callable default renders a hidden initial the browser posts.
+def test_user_update_logs_the_names_of_the_changed_fields(
+    post, audit_events, signed_in, baker
+):
+    # A signed-in user who is not staff making a superuser: 2.7's problem, now on
+    # record. date_joined's callable default renders a hidden initial the browser
+    # posts.
     data = {
         "username": "baker",
         "password": baker.password,
@@ -337,7 +355,7 @@ def test_user_update_logs_the_names_of_the_changed_fields(post, audit_events, ba
     assert [without_time(event) for event in audit_events()] == [
         {
             "action": "update",
-            "actor": None,
+            "actor": signed_in.pk,
             "target": {"model": "auth.user", "pk": baker.pk},
             "changed": ["is_superuser"],
         }
@@ -425,6 +443,7 @@ def test_a_password_change_is_logged_by_name_never_by_value(
 # trigger: only the cell's type keeps them out.
 
 
+@pytest.mark.usefixtures("signed_in")
 @pytest.mark.parametrize("trigger", ["=", "+", "-", "@", "\t", "\r"])
 def test_a_text_cell_starting_with_a_trigger_gains_the_prefix(client, trigger):
     Supplier.objects.create(name=f"{trigger}1+1", phone=12345678)
@@ -434,6 +453,7 @@ def test_a_text_cell_starting_with_a_trigger_gains_the_prefix(client, trigger):
     assert rows[1][0] == f"'{trigger}1+1"
 
 
+@pytest.mark.usefixtures("signed_in")
 def test_a_trigger_past_the_first_character_changes_nothing(client):
     Supplier.objects.create(
         name="Mill = Co",
@@ -454,6 +474,7 @@ def test_a_trigger_past_the_first_character_changes_nothing(client):
     ]
 
 
+@pytest.mark.usefixtures("signed_in")
 def test_supplier_export_neutralizes_text_and_leaves_numbers(client):
     Supplier.objects.create(
         name="=1+1",
@@ -474,6 +495,7 @@ def test_supplier_export_neutralizes_text_and_leaves_numbers(client):
     ]
 
 
+@pytest.mark.usefixtures("signed_in")
 def test_raw_material_export_neutralizes_text_and_leaves_numbers(client):
     RawMaterial.objects.create(
         description="+1+1",
@@ -496,6 +518,7 @@ def test_raw_material_export_neutralizes_text_and_leaves_numbers(client):
     ]
 
 
+@pytest.mark.usefixtures("signed_in")
 def test_base_recipe_export_neutralizes_text_and_leaves_numbers(client):
     BaseRecipe.objects.create(name="=1+1", recipe_yield=-2, yield_unit="@KG")
 
@@ -506,6 +529,7 @@ def test_base_recipe_export_neutralizes_text_and_leaves_numbers(client):
     ]
 
 
+@pytest.mark.usefixtures("signed_in")
 def test_product_export_neutralizes_text_and_leaves_numbers(client):
     Product.objects.create(
         name="=1+1",
@@ -526,6 +550,7 @@ def test_product_export_neutralizes_text_and_leaves_numbers(client):
     ]
 
 
+@pytest.mark.usefixtures("signed_in")
 def test_a_raw_material_without_a_supplier_keeps_an_empty_cell(client):
     RawMaterial.objects.create(
         description="Flour",
@@ -538,6 +563,41 @@ def test_a_raw_material_without_a_supplier_keeps_an_empty_cell(client):
     rows = export_rows(client, "export_raw_materials", "raw_materials.csv")
 
     assert rows[1][2] == ""
+
+
+# 2.17: no control view answers a signed-out visitor (ADR-027). Every argument a
+# control route takes is a primary key, and 1 fits each of their converters.
+
+CONTROL_ROUTES = {
+    pattern.name: dict.fromkeys(pattern.pattern.converters, 1)
+    for pattern in control_urls.urlpatterns
+}
+
+
+@pytest.mark.parametrize("url_name", CONTROL_ROUTES)
+def test_every_control_view_sends_a_signed_out_visitor_to_sign_in(client, url_name):
+    url = reverse(f"control:{url_name}", kwargs=CONTROL_ROUTES[url_name])
+
+    response = client.get(url)
+
+    assert response.status_code == 302
+    assert response.url == f"{reverse('login')}?next={url}"
+
+
+def test_a_signed_out_visitor_cannot_create_a_user(client):
+    # 2.7's finding: anyone who could reach the app could make a superuser.
+    data = {
+        "username": "intruder",
+        "password": "x",
+        "date_joined": "2026-11-01 08:00",
+        "is_active": "on",
+        "is_superuser": "on",
+    }
+
+    response = client.post(reverse("control:users_create"), data)
+
+    assert response.status_code == 302
+    assert not get_user_model().objects.filter(username="intruder").exists()
 
 
 # 2.15: the Django admin is superuser-only, and each page showing a model's rows
@@ -567,11 +627,21 @@ def admin_view_event(actor, model, pk):
 
 
 @pytest.mark.parametrize(
-    "flags",
-    [None, {"is_staff": True}, {"is_superuser": True}],
+    "flags, sign_in_page",
+    # A signed-out request never reaches the admin: the middleware turns it away
+    # first (2.17). Django gives only the site-wide admin views, such as the index
+    # and autocomplete, the admin's own login_url, so a model's page sends a
+    # signed-out visitor to the app's sign-in page.
+    [
+        (None, "login"),
+        ({"is_staff": True}, "admin:login"),
+        ({"is_superuser": True}, "admin:login"),
+    ],
     ids=["anonymous", "staff", "superuser-not-staff"],
 )
-def test_the_admin_refuses_all_but_a_superuser(client, get, audit_events, baker, flags):
+def test_the_admin_refuses_all_but_a_superuser(
+    client, get, audit_events, baker, flags, sign_in_page
+):
     if flags:
         # Every permission, so that only the site's own check can refuse it.
         baker.user_permissions.set(Permission.objects.all())
@@ -581,7 +651,7 @@ def test_the_admin_refuses_all_but_a_superuser(client, get, audit_events, baker,
     response = get(client, reverse("admin:control_supplier_changelist"))
 
     assert response.status_code == 302
-    assert response.url.startswith(reverse("admin:login"))
+    assert response.url.startswith(reverse(sign_in_page))
     assert audit_events() == []
 
 
