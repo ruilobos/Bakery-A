@@ -103,7 +103,9 @@ CI: `.github/workflows/ci.yml` on every PR into `main`/`production` (no `pytest`
   `Supplier.phone` is an `IntegerField`, `RawMaterial.quantity` a `CharField`.
 - Views are generic CBVs with `fields = '__all__'`, no ModelForms; CSV exports are hand-built in
   views. Every view needs a login (`LoginRequiredMiddleware`, 2.17) unless marked
-  `@login_not_required`, and `bakery/tests.py` pins that list. **Any signed-in user reaches every
+  `@login_not_required`, and `bakery/tests.py` pins that list. Each `control` view also carries its
+  own guard, `LoginRequiredMixin` or `@login_required` (2.6): `control/tests.py` drops the
+  middleware and expects every route still closed. **Any signed-in user reaches every
   `control` view**, and `User_Create`/`User_Update` expose `is_superuser`. Those are owned by 2.7
   and 4.7; don't patch them as a drive-by.
 - Templates per app (`APP_DIRS = True`); shared static in `bakery/static/`, no bundler.

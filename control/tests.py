@@ -573,7 +573,19 @@ CONTROL_ROUTES = {
     for pattern in control_urls.urlpatterns
 }
 
+LOGIN_REQUIRED = "django.contrib.auth.middleware.LoginRequiredMiddleware"
 
+
+@pytest.fixture(params=["middleware", "view"])
+def guard(request, settings):
+    # 2.6: each control view also refuses a signed-out visitor by itself, so a test
+    # using this runs twice: as configured, and with 2.17's middleware taken out.
+    if request.param == "view":
+        assert LOGIN_REQUIRED in settings.MIDDLEWARE
+        settings.MIDDLEWARE = [m for m in settings.MIDDLEWARE if m != LOGIN_REQUIRED]
+
+
+@pytest.mark.usefixtures("guard")
 @pytest.mark.parametrize("url_name", CONTROL_ROUTES)
 def test_every_control_view_sends_a_signed_out_visitor_to_sign_in(client, url_name):
     url = reverse(f"control:{url_name}", kwargs=CONTROL_ROUTES[url_name])
@@ -584,6 +596,7 @@ def test_every_control_view_sends_a_signed_out_visitor_to_sign_in(client, url_na
     assert response.url == f"{reverse('login')}?next={url}"
 
 
+@pytest.mark.usefixtures("guard")
 def test_a_signed_out_visitor_cannot_create_a_user(client):
     # 2.7's finding: anyone who could reach the app could make a superuser.
     data = {

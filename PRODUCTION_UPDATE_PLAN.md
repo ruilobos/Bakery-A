@@ -264,7 +264,7 @@ the epic closes inside Epic 3's step ([Run order](#run-order), ADR-048).
 
 | ID | Task | Status | Notes |
 |---|---|---|---|
-| 2.6 | Protect all business views with `LoginRequiredMixin` | Not started | ADR-027. **Reshaped by 2.17** — the middleware becomes the mechanism; this becomes a belt-and-braces pass. Do 2.17 first |
+| 2.6 | Protect all business views with `LoginRequiredMixin` | **Done** 2026-12-03 | ADR-027 · PR #N |
 | 2.7 | Protect admin-only operations with explicit permission classes/mixins; stop relying on template-only `is_staff` checks | Not started | **Reshaped by 2.20** — these become stock Django mixins over capability codenames. **Found by Epic 1's close-out (2026-10-23):** no `control` view requires a login, and `User_Create`/`User_Update` take `fields = "__all__"` on the User model. So anyone who can reach the app can create a user, or set an existing one's `is_superuser`, `is_staff`, groups and permissions. Nothing is hosted, so nothing is exposed yet; it goes live with the first reachable environment (Epic 12). The fix is three tasks: 2.17 (login), this one (who may manage users) and 4.7/5.19 (forms without the privilege fields) |
 | 2.8 | Role-based permissions for **Owner / Staff / Read-only**, scoped **per tenant** | Not started | ADR-020. Role lives on the membership record (3.58). Matrix in [project_requirements.md](docs/project_requirements.md) |
 | 2.9 | Audit logging for user management and destructive actions | **Done** 2026-11-01 | ADR-052, ADR-047 · PR #51 |
