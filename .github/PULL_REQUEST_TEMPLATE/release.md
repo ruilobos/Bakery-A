@@ -21,6 +21,7 @@ Gates every `0.y.z` release until 12.5; `1.0.0` waits for the Railway release en
 - **Launcher:** `python scripts/launch_local.py` on that commit → <built, migrated, serving :8000 — or what failed>
 - **Screens exercised** (each loads with the data present, no server error):
   - [ ] Cover page `/`
+  - [ ] Sign in `/accounts/login/`: every screen below needs it (2.17)
   - [ ] Dashboard `/control/dashboard/`
   - [ ] Raw materials, by category `/control/rw_categories/`
   - [ ] Suppliers `/control/suppliers/`
