@@ -1,6 +1,8 @@
 import csv
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.template.defaulttags import register
@@ -36,7 +38,7 @@ def get_item(dictionary, key):
 
 
 # List all products
-class Dashboard(ListView):
+class Dashboard(LoginRequiredMixin, ListView):
     model = Recipe_Ingredients
     template_name = "dashboard.html"
     context_object_name = "product_list"
@@ -127,12 +129,13 @@ class Dashboard(ListView):
 
 
 # Render Raw Material Categories Page
+@login_required
 def rw_categories(request):
     return render(request, "rw_categories.html")
 
 
 # List all Raw Materials in each categorie
-class RawMaterialsList(ListView):
+class RawMaterialsList(LoginRequiredMixin, ListView):
     model = RawMaterial
     template_name = "raw_materials.html"
     context_object_name = "rw_list"
@@ -155,7 +158,7 @@ class RawMaterialsList(ListView):
 
 
 # Create a new Raw Material
-class Raw_material_Create(CreateView):
+class Raw_material_Create(LoginRequiredMixin, CreateView):
     model = RawMaterial
     fields = "__all__"
     template_name = "new_raw_material.html"
@@ -163,7 +166,7 @@ class Raw_material_Create(CreateView):
 
 
 # Update a Raw Material
-class Raw_material_Update(UpdateView):
+class Raw_material_Update(LoginRequiredMixin, UpdateView):
     model = RawMaterial
     fields = "__all__"
     template_name = "raw_material.html"
@@ -171,7 +174,7 @@ class Raw_material_Update(UpdateView):
 
 
 # Delete a Raw Material
-class Raw_material_Delete(AuditedDeleteMixin, DeleteView):
+class Raw_material_Delete(LoginRequiredMixin, AuditedDeleteMixin, DeleteView):
     model = RawMaterial
     template_name = "delete_raw_material.html"
     success_url = reverse_lazy("control:rw_categories")
@@ -183,13 +186,13 @@ class Raw_material_Delete(AuditedDeleteMixin, DeleteView):
 
 
 # List all Suppliers
-class SuppliersList(ListView):
+class SuppliersList(LoginRequiredMixin, ListView):
     model = Supplier
     template_name = "suppliers.html"
 
 
 # Create a new Supplier
-class Supplier_Create(CreateView):
+class Supplier_Create(LoginRequiredMixin, CreateView):
     model = Supplier
     fields = "__all__"
     template_name = "new_supplier.html"
@@ -197,7 +200,7 @@ class Supplier_Create(CreateView):
 
 
 # Update a Supplier
-class Supplier_Update(UpdateView):
+class Supplier_Update(LoginRequiredMixin, UpdateView):
     model = Supplier
     fields = "__all__"
     template_name = "supplier.html"
@@ -205,7 +208,7 @@ class Supplier_Update(UpdateView):
 
 
 # Delete a Supplier
-class Supplier_Delete(AuditedDeleteMixin, DeleteView):
+class Supplier_Delete(LoginRequiredMixin, AuditedDeleteMixin, DeleteView):
     model = Supplier
     template_name = "delete_supplier.html"
     success_url = reverse_lazy("control:suppliers")
@@ -217,14 +220,14 @@ class Supplier_Delete(AuditedDeleteMixin, DeleteView):
 
 
 # List all Base Recipes (Inicial Page)
-class Base_recipesList(ListView):
+class Base_recipesList(LoginRequiredMixin, ListView):
     model = BaseRecipe
     template_name = "base_recipes.html"
     context_object_name = "base_recipes"
 
 
 # Show Base Recipe Details Page
-class Base_recipe(ListView):
+class Base_recipe(LoginRequiredMixin, ListView):
     model = Bs_Ingredients
     template_name = "base_recipe.html"
     context_object_name = "base_recipe"
@@ -289,7 +292,7 @@ class Base_recipe(ListView):
 
 
 # Create a new Base Recipe
-class Base_recipes_Create(CreateView):
+class Base_recipes_Create(LoginRequiredMixin, CreateView):
     model = BaseRecipe
     fields = "__all__"
     template_name = "new_base_recipe.html"
@@ -298,21 +301,21 @@ class Base_recipes_Create(CreateView):
 
 
 # Update a Base Recipe
-class Base_recipes_Update(UpdateView):
+class Base_recipes_Update(LoginRequiredMixin, UpdateView):
     model = BaseRecipe
     fields = "__all__"
     template_name = "edit_base_recipe.html"
 
 
 # Delete a Base Recipe
-class Base_recipes_Delete(AuditedDeleteMixin, DeleteView):
+class Base_recipes_Delete(LoginRequiredMixin, AuditedDeleteMixin, DeleteView):
     model = BaseRecipe
     template_name = "delete_base_recipe.html"
     success_url = reverse_lazy("control:base_recipes")
 
 
 # Add ingredient to the Base Recipe
-class Br_Ingre_Create(CreateView):
+class Br_Ingre_Create(LoginRequiredMixin, CreateView):
     model = Bs_Ingredients
     fields = ["ingredient", "quantity", "unit"]
     template_name = "new_ingredient.html"
@@ -323,14 +326,14 @@ class Br_Ingre_Create(CreateView):
 
 
 # Update ingredient in Base Recipe
-class Br_Ingre_Update(UpdateView):
+class Br_Ingre_Update(LoginRequiredMixin, UpdateView):
     model = Bs_Ingredients
     fields = ["ingredient", "quantity", "unit"]
     template_name = "ingredient.html"
 
 
 # Delete ingredient in Base Recipe
-class Br_Ingre_Delete(AuditedDeleteMixin, DeleteView):
+class Br_Ingre_Delete(LoginRequiredMixin, AuditedDeleteMixin, DeleteView):
     model = Bs_Ingredients
     template_name = "delete_ingredient.html"
 
@@ -341,12 +344,13 @@ class Br_Ingre_Delete(AuditedDeleteMixin, DeleteView):
 
 
 # List products categorie
+@login_required
 def products_categories(request):
     return render(request, "products_categories.html")
 
 
 # Create a new product
-class Pro_Ingre_Create(CreateView):
+class Pro_Ingre_Create(LoginRequiredMixin, CreateView):
     model = Recipe_Ingredients
     fields = ["ingredient", "quantity", "unit"]
     template_name = "new_ingredient.html"
@@ -357,21 +361,21 @@ class Pro_Ingre_Create(CreateView):
 
 
 # Update a Product
-class Pro_Ingre_Update(UpdateView):
+class Pro_Ingre_Update(LoginRequiredMixin, UpdateView):
     model = Recipe_Ingredients
     fields = ["ingredient", "quantity", "unit"]
     template_name = "ingredient.html"
 
 
 # Delete a Product
-class Pro_Ingre_Delete(AuditedDeleteMixin, DeleteView):
+class Pro_Ingre_Delete(LoginRequiredMixin, AuditedDeleteMixin, DeleteView):
     model = Recipe_Ingredients
     template_name = "delete_ingredient.html"
     success_url = reverse_lazy("control:products_categories")
 
 
 # List all Products in each categorie
-class Product_List(ListView):
+class Product_List(LoginRequiredMixin, ListView):
     model = Recipe_Ingredients
     template_name = "products.html"
     context_object_name = "product_list"
@@ -508,7 +512,7 @@ class Product_List(ListView):
 
 
 # Add new ingredient to the product
-class Product_Create(CreateView):
+class Product_Create(LoginRequiredMixin, CreateView):
     model = Product
     fields = "__all__"
     template_name = "new_product.html"
@@ -516,7 +520,7 @@ class Product_Create(CreateView):
 
 
 # Update a ingredient in product
-class Product_Update(UpdateView):
+class Product_Update(LoginRequiredMixin, UpdateView):
     model = Product
     fields = "__all__"
     template_name = "product.html"
@@ -524,7 +528,7 @@ class Product_Update(UpdateView):
 
 
 # Delete a ingredient in Product
-class Product_Delete(AuditedDeleteMixin, DeleteView):
+class Product_Delete(LoginRequiredMixin, AuditedDeleteMixin, DeleteView):
     model = Product
     template_name = "delete_product.html"
     success_url = reverse_lazy("control:products_categories")
@@ -536,11 +540,13 @@ class Product_Delete(AuditedDeleteMixin, DeleteView):
 
 
 # Render Settings Page
+@login_required
 def settings(request):
     return render(request, "settings.html")
 
 
 # Render Export to CSV Page
+@login_required
 def export_to_csv(request):
     return render(request, "export_to_csv.html")
 
@@ -557,6 +563,7 @@ def neutralize_formula(cell):
 
 
 # Export Supplier DB to CSV
+@login_required
 def export_suppliers(request):
     response = HttpResponse(content_type="text/csv")
     response["Content-Disposition"] = 'attachment; filename="suppliers.csv"'
@@ -573,6 +580,7 @@ def export_suppliers(request):
 
 
 # Export Raw Material DB to CSV
+@login_required
 def export_raw_materials(request):
     response = HttpResponse(content_type="text/csv")
     response["Content-Disposition"] = 'attachment; filename="raw_materials.csv"'
@@ -591,6 +599,7 @@ def export_raw_materials(request):
 
 
 # Export Base Recipes DB to CSV
+@login_required
 def export_base_recipes(request):
     response = HttpResponse(content_type="text/csv")
     response["Content-Disposition"] = 'attachment; filename="base_recipes.csv"'
@@ -607,6 +616,7 @@ def export_base_recipes(request):
 
 
 # Export Products DB to CSV
+@login_required
 def export_products(request):
     response = HttpResponse(content_type="text/csv")
     response["Content-Disposition"] = 'attachment; filename="products.csv"'
@@ -632,6 +642,7 @@ def export_products(request):
 
 
 # List all web app users
+@login_required
 def userslist(request):
     template_name = "users.html"
     context = {}
@@ -656,7 +667,9 @@ class HashedPasswordMixin:
 
 
 # Create a new user
-class User_Create(HashedPasswordMixin, AuditedSaveMixin, CreateView):
+class User_Create(
+    LoginRequiredMixin, HashedPasswordMixin, AuditedSaveMixin, CreateView
+):
     model = get_user_model()
     fields = "__all__"
     template_name = "new_user.html"
@@ -664,7 +677,9 @@ class User_Create(HashedPasswordMixin, AuditedSaveMixin, CreateView):
 
 
 # Update a User
-class User_Update(HashedPasswordMixin, AuditedSaveMixin, UpdateView):
+class User_Update(
+    LoginRequiredMixin, HashedPasswordMixin, AuditedSaveMixin, UpdateView
+):
     model = get_user_model()
     fields = "__all__"
     template_name = "user.html"
@@ -672,7 +687,7 @@ class User_Update(HashedPasswordMixin, AuditedSaveMixin, UpdateView):
 
 
 # Delete a User
-class User_Delete(AuditedDeleteMixin, DeleteView):
+class User_Delete(LoginRequiredMixin, AuditedDeleteMixin, DeleteView):
     model = RawMaterial
     template_name = "delete_user.html"
     success_url = reverse_lazy("control:users")
