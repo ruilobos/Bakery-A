@@ -28,6 +28,9 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env (copy .env.example)}
+      # The keys it replaced, from .env while rotating it (task 2.18). Unset, this is
+      # empty, which base.py reads as none.
+      SECRET_KEY_FALLBACKS: ${SECRET_KEY_FALLBACKS:-}
       # Not .env's DATABASE_URL: that one names localhost for host-side commands,
       # and inside the network the database is the `postgres` service.
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (copy .env.example)}@postgres:5432/simple

@@ -17,8 +17,10 @@ declared with no default raises `ImproperlyConfigured` at boot when unset;
 this module first, so host-side commands still need all four in `.env`.
 
 The domain-specific values task 2.3 added keep defaults, because Django's own
-default for each is already the restrictive one. Task 2.4's HTTPS-only values are
-fixed here, and only compose's `web` sets the one variable that relaxes them.
+default for each is already the restrictive one; so does task 2.18's
+`SECRET_KEY_FALLBACKS`, empty unless a key is being rotated. Task 2.4's
+HTTPS-only values are fixed here, and only compose's `web` sets the one variable
+that relaxes them.
 
 The image build's `collectstatic` runs on build-only placeholders, set inline on
 the Dockerfile's `RUN` line and never through `ENV`, so the running image still
@@ -44,6 +46,14 @@ environ.Env.read_env(os.path.join(os.path.dirname(BASE_DIR), ".env"))
 # No default (task 2.1): the prototype's key is public in this repository's history
 # and must never be used again.
 SECRET_KEY = env("SECRET_KEY")
+
+# The keys SECRET_KEY replaced (task 2.18, ADR-027): still accepted when checking a
+# signature, never used to make one, so rotating the key signs nobody out. Django
+# re-signs a session under the new key when it is next used; any not used by the
+# time its key leaves this list are signed out (8.6's runbook says when). Never list
+# a key that leaked: whatever it signs stays valid. Comma-separated with no spaces,
+# like ALLOWED_HOSTS. Empty by default, Django's own.
+SECRET_KEY_FALLBACKS = env.list("SECRET_KEY_FALLBACKS", default=[])
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # No default (task 2.19): a host states it. Only a true value turns it on, so a

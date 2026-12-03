@@ -8,8 +8,9 @@ from unittest import mock
 
 import environ
 import pytest
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
-from django.urls import URLResolver, get_resolver, resolve
+from django.urls import URLResolver, get_resolver, resolve, reverse
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / "bakery" / "settings"
@@ -72,6 +73,75 @@ def test_base_reads_both_secrets_from_the_environment():
     assert settings.SECRET_KEY == "test-only-key"
     assert settings.DATABASES["default"]["HOST"] == "db.invalid"
     assert settings.DATABASES["default"]["NAME"] == "name"
+
+
+# 2.18: rotating SECRET_KEY signs nobody out while the key it replaced is a
+# fallback (ADR-027).
+
+OLD_KEY = "old-test-only-key"
+NEW_KEY = "new-test-only-key"
+
+
+@pytest.mark.parametrize("value", [None, ""], ids=["unset", "empty"])
+def test_base_keeps_no_fallback_key_by_default(value):
+    # Compose's `web` passes an empty value when `.env` sets none.
+    extra = {} if value is None else {"SECRET_KEY_FALLBACKS": value}
+    assert load_base({**REQUIRED, **extra}).SECRET_KEY_FALLBACKS == []
+
+
+def test_base_reads_the_fallback_keys_from_the_environment():
+    settings = load_base({**REQUIRED, "SECRET_KEY_FALLBACKS": "old-1,old-2"})
+    assert settings.SECRET_KEY_FALLBACKS == ["old-1", "old-2"]
+
+
+@pytest.fixture
+def signed_in_before_rotation(db, client, settings):
+    settings.SECRET_KEY = OLD_KEY
+    settings.SECRET_KEY_FALLBACKS = []
+    client.force_login(get_user_model().objects.create_user("clerk"))
+    return client
+
+
+def rotate(settings, fallbacks):
+    settings.SECRET_KEY = NEW_KEY
+    settings.SECRET_KEY_FALLBACKS = fallbacks
+
+
+def is_signed_in(client):
+    # A page only a signed-in user reaches: anyone else is sent to sign in.
+    response = client.get(reverse("control:suppliers"))
+    if response.status_code == 302:
+        assert response.url.startswith(reverse("login"))
+        return False
+    assert response.status_code == 200
+    return True
+
+
+def test_rotating_the_key_keeps_sessions_while_the_old_one_is_a_fallback(
+    signed_in_before_rotation, settings
+):
+    rotate(settings, [OLD_KEY])
+    assert is_signed_in(signed_in_before_rotation)
+
+
+def test_rotating_the_key_with_no_fallback_signs_everyone_out(
+    signed_in_before_rotation, settings
+):
+    # Why 2.18 exists: the session and its auth hash were signed with the old key.
+    rotate(settings, [])
+    assert not is_signed_in(signed_in_before_rotation)
+
+
+def test_a_session_used_during_rotation_outlives_the_fallback(
+    signed_in_before_rotation, settings
+):
+    # Django re-signs a session under the new key when it is next used, so emptying
+    # the list later signs out only the sessions nobody used meanwhile (8.6).
+    rotate(settings, [OLD_KEY])
+    assert is_signed_in(signed_in_before_rotation)
+
+    rotate(settings, [])
+    assert is_signed_in(signed_in_before_rotation)
 
 
 def test_base_reads_hosts_and_debug_from_the_environment():
