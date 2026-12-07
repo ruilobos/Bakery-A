@@ -11,21 +11,24 @@ logging a decision. A task session does not need it; `/next-task` and
 | [`project_requirements.md`](project_requirements.md) | **What the app should do, at a broad level.** Part 1: product (go-to-market, regulatory scope, roles, per-area requirements, feature backlog, non-functional targets). Part 2: data protection (GDPR): controller/processor model, personal-data inventory, subject rights, retention, breach process, DPIA. The inventory must exist before consent, deletion or audit-log code is written against it |
 | [`tech_stack.md`](tech_stack.md) | **What it's built with, decided facts only.** Current vs. decided per layer, plus the third-party processors and the data-residency position. Outcomes in a line; the reasoning is in the ADR named beside each row and is never repeated there |
 | [`decisions.md`](decisions.md) | **Append-only ADR log; its only job is to stop settled questions being re-opened.** Index first, then Decision · Rejected · Traps per entry. **Rejected is the load-bearing part.** Never delete an entry; supersede it, and move any surviving clause into the superseding ADR |
-| [`roadmap.md`](roadmap.md) | **The open-decisions register, and nothing else.** Every question still awaiting a judgment, with stable IDs (`10.x` product, `11.x` data protection, `9.x` stack) that `Blocked` backlog tasks cite. No tasks, no status, no sequencing |
-| [`../PRODUCTION_UPDATE_PLAN.md`](../PRODUCTION_UPDATE_PLAN.md) | **The task backlog:** epics and tasks, their status, the run order and the release milestone |
+| [`roadmap.md`](roadmap.md) | **The open-decisions register, and nothing else.** Every question still awaiting a judgment, with stable IDs (`10.x` product, `11.x` data protection, `9.x` stack) that milestones and the frozen backlog cite. No tasks, no status, no sequencing |
+| [`../PLAN.md`](../PLAN.md) | **The plan** ([ADR-057](decisions.md)): the milestones, the current wave's tasks in order, and the Inbox. The only source of work |
+| [`wave_reviews.md`](wave_reviews.md) | **One review per finished wave, newest first:** what shipped, what turned out wrong, the risks, the milestone's state. History, never edited |
+| [`archive/`](archive/PRODUCTION_UPDATE_PLAN.md) | **The old epic backlog, frozen** on 2026-12-07: reference only, never a source of work, never edited (CI fails the PR). Read a row with `docs_lookup old <id>`, never the file |
 
 **There are no `Open` rows anywhere but `roadmap.md`.** A question in `tech_stack.md`,
 `project_requirements.md` or `decisions.md` is a bug — move it to `roadmap.md`.
 
 ## When a decision is made
 
-The flow is one-directional: **open question → ADR → tasks**, all in the same session:
+The flow is one-directional: **open question → ADR → work**, all in the same session:
 
 1. Add an ADR to `decisions.md`, and its index row.
 2. Update the state doc it changes (`tech_stack.md` or `project_requirements.md`).
 3. **Delete the question from `roadmap.md`.**
-4. Turn the decision into task(s) in the right epic of the backlog, plus a row in its
-   "Decision → task coverage" table.
+4. If the current wave needs it, add its task rows to [`PLAN.md`](../PLAN.md), citing the ADR;
+   if a later milestone does, its "Done when" names the ADR and `/plan-wave` turns it into rows
+   when that milestone is Now ([ADR-057](decisions.md)). There is no coverage table.
 
 ADRs record product, architecture, stack and gate decisions. Procedure inside the task loop
 (`.claude/skills/`, `scripts/`, agent files) changes by PR without one, unless it changes a gate,

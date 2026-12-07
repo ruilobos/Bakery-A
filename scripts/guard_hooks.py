@@ -1,5 +1,6 @@
 """
-Guard hooks for Claude Code sessions (task 1.15, ADR-038; the rename guard, ADR-039).
+Guard hooks for Claude Code sessions (task 1.15, ADR-038; the rename guard, ADR-039;
+the plan they read, ADR-057).
 
 `.claude/settings.json` runs this before every Bash, PowerShell, Edit and Write call
 Claude makes here. It reads the hook event on stdin and blocks the call, by exiting 2
@@ -7,9 +8,10 @@ with the reason on stderr, when the call would:
 
 - push to `main` or `production`, which take changes only through a PR (ADR-037);
 - respell `categorie`, `Bs_Ingredients` or `Recipe_Ingredients`, which stay misspelled
-  on purpose until the task that deletes each one, 3.74 or 3.73 (ADR-039);
-- commit on a task branch while that task's status in PRODUCTION_UPDATE_PLAN.md still
-  reads what it read on `main`.
+  on purpose until the task that deletes each one (ADR-039): the frozen backlog's 3.74
+  or 3.73, taken over by a wave row that says `from 3.74` or `from 3.73`;
+- commit on a task branch (`w<wave>.<n>-<slug>`) while that task's status in PLAN.md
+  still reads what it read on `main`.
 
 It sees only Claude's own tool calls, so it makes a mistake fail sooner and is never
 the enforcement: branch protection (1.9) and CI (1.11) are. For the same reason a
@@ -29,13 +31,14 @@ import subprocess
 import sys
 from collections import namedtuple
 
-PLAN = "PRODUCTION_UPDATE_PLAN.md"
+PLAN = "PLAN.md"
 PROTECTED_BRANCHES = ("main", "production")
 
 Identifier = namedtuple("Identifier", "name spelling respellings owner")
 
 # Each identifier ADR-039 leaves misspelled, the spellings a well-meant fix would give
-# it, and the task that deletes it. `categorie(?!s)` leaves out `categories`, a
+# it, and the frozen backlog's task that deletes it: a wave row that takes that task
+# over says `from <id>` in its Refs (ADR-057). `categorie(?!s)` leaves out `categories`, a
 # different word: the `products_categories` and `rw_categories` URL names.
 IDENTIFIERS = (
     Identifier(
@@ -98,10 +101,12 @@ DIFF = ("--no-color", "--no-ext-diff", "-U0")
 SEPARATORS = ";&|()\n"
 SEPARATOR = re.compile(r"[;&|()\n]+")
 
-EPIC_ROW = re.compile(
-    r"^\| \[?(\d+)\]?(?:\([^)]*\))? \| [^|]* \| `([^`]+)` \|", re.MULTILINE
-)
-TASK_BRANCH = re.compile(r"(.+)-(\d+)\.(\d+)")
+WAVE_ROW = re.compile(r"^\| (W\d+\.\d+) \|", re.MULTILINE)
+WAVE_ID = re.compile(r"[Ww](\d+)\.(\d+)")
+TASK_BRANCH = re.compile(r"w(\d+)\.(\d+)-.+")
+# `from 6.12`, `from 6.12, 6.24`, `from 3.73 and 3.74` in a wave row's Refs.
+TAKES_OVER = re.compile(r"\bfrom (\d+\.\d+(?:,? (?:and )?\d+\.\d+)*)")
+OLD_ID = re.compile(r"\d+\.\d+")
 CELL = re.compile(r"(?<!\\)\|")
 
 
@@ -198,17 +203,18 @@ def pushed_branches(args, current):
     return branches
 
 
-def respelled(removed, added, task=None):
+def respelled(removed, added, owners=()):
     """
     The identifiers a change from `removed` to `added` respells.
 
     The exact spelling has to occur fewer times and a fixed one more times, so moving,
     deleting or editing around one passes, and only a respelling trips it. The task
-    that deletes an identifier may respell it.
+    that deletes an identifier may respell it: `owners` are the frozen backlog's IDs
+    the current wave row takes over.
     """
     found = []
     for identifier in IDENTIFIERS:
-        if identifier.owner == task:
+        if identifier.owner in owners:
             continue
         spelling = identifier.spelling
         dropped = len(spelling.findall(removed)) - len(spelling.findall(added))
@@ -224,19 +230,26 @@ def _respellings(identifier, text):
     return len(identifier.respellings.findall(masked))
 
 
+def wave_id(text):
+    """`W1.3` for `W1.3` or `w1.3`, or None for anything that is not a wave task ID."""
+    match = WAVE_ID.fullmatch(text or "")
+    return f"W{match[1]}.{match[2]}" if match else None
+
+
 def task_of(branch, plan):
-    """The task a branch is named for (`<epic-branch>-<task-id>`, ADR-037), or None."""
+    """The task a branch is named for (`w<wave>.<n>-<slug>`, ADR-057), or None."""
     match = TASK_BRANCH.fullmatch(branch or "")
     if not match:
         return None
-    prefix, epic, number = match.groups()
-    return f"{epic}.{number}" if epic_branches(plan).get(epic) == prefix else None
+    task = f"W{match[1]}.{match[2]}"
+    return task if row_cells(plan, task) else None
 
 
-def epic_branches(plan):
-    """Each epic's branch, keyed by epic number, from the plan's glance table."""
-    glance = plan.partition("## Backlog at a glance")[2].partition("\n## ")[0]
-    return dict(EPIC_ROW.findall(glance))
+def takes_over(plan, task):
+    """The frozen backlog's IDs a wave row takes over, from `from <id>` in its Refs."""
+    cells = row_cells(plan, task) if task else None
+    refs = cells[4] if cells and len(cells) > 4 else ""
+    return {old for group in TAKES_OVER.findall(refs) for old in OLD_ID.findall(group)}
 
 
 def row_cells(text, key):
@@ -310,7 +323,7 @@ def _check_commit(call, earlier, cwd):
         plan = _git(cwd, location, "show", f":{PLAN}") or ""
     task = task_of(_current_branch(cwd, location), plan)
 
-    reasons = _respelling_reasons(removed, added, task)
+    reasons = _respelling_reasons(removed, added, takes_over(plan, task))
     if task:
         base = _git(cwd, location, "merge-base", "HEAD", "main") or _git(
             cwd, location, "merge-base", "HEAD", "origin/main"
@@ -320,9 +333,8 @@ def _check_commit(call, earlier, cwd):
         if before and status is not None and status == task_status(before, task):
             reasons.append(
                 f"Blocked by the task 1.15 guard: task {task}'s status in {PLAN} "
-                f'still reads "{status}", as it does on main. Set its status and record '
-                "what was done in its Notes (/next-task step 10), stage the file, then "
-                "commit."
+                f'still reads "{status}", as it does on main. Set its status '
+                "(/next-task step 10), stage the file, then commit."
             )
     return reasons
 
@@ -405,17 +417,19 @@ def _check_edit(tool, tool_input, cwd):
         added = tool_input.get("content") or ""
     if not any(identifier.spelling.search(removed) for identifier in IDENTIFIERS):
         return []
-    task = task_of(_current_branch(cwd, []), _worktree_plan(cwd, []))
-    return _respelling_reasons(removed, added, task)
+    plan = _worktree_plan(cwd, [])
+    task = task_of(_current_branch(cwd, []), plan)
+    return _respelling_reasons(removed, added, takes_over(plan, task))
 
 
-def _respelling_reasons(removed, added, task):
+def _respelling_reasons(removed, added, owners):
     return [
         f"Blocked by the task 1.15 guard: this respells `{identifier.name}`. ADR-039 "
-        f"leaves it misspelled on purpose until task {identifier.owner} deletes it, so "
-        "renaming it here is a drive-by fix. Keep the old spelling; if this is not a "
-        "rename, stop and ask the user, who can make the change themselves."
-        for identifier in respelled(removed, added, task)
+        f"leaves it misspelled on purpose until task {identifier.owner} deletes it, in "
+        f"a wave row that says `from {identifier.owner}` (ADR-057), so renaming it here "
+        "is a drive-by fix. Keep the old spelling; if this is not a rename, stop and ask "
+        "the user, who can make the change themselves."
+        for identifier in respelled(removed, added, owners)
     ]
 
 

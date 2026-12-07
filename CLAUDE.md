@@ -6,31 +6,39 @@ being hardened to production quality, and redesigned (features, GDPR, stack) alo
 
 ## Where things live
 
-- **`PRODUCTION_UPDATE_PLAN.md`** — the task backlog: Epics 1–19, tasks `3.12` = Epic 3 task 12,
-  the run order. The source of truth for planned work; reference task IDs in plans, commits, PRs.
-- **`docs/`** — requirements, tech stack, the ADR log, open questions. Read
+- **[`PLAN.md`](PLAN.md)** — the plan ([ADR-057](docs/decisions.md)): milestones, and the current
+  wave's tasks (`W1.3` = wave 1, task 3) in order, plus an Inbox. **The only source of work**;
+  short, so read it whole. Reference task IDs in plans, commits, PRs.
+- **`docs/archive/`** — the old 326-row backlog (Epics 1–19, IDs like `3.58`), **frozen**: never a
+  source of work, never edited (CI fails the PR), never read whole. ADRs still cite its IDs; a
+  wave row that takes one over says `from 3.58`, and `docs_lookup old 3.58` prints that row.
+- **`docs/`** — requirements, tech stack, the ADR log, open questions, the wave reviews. Read
   [`docs/README.md`](docs/README.md) before any *planning* work.
-- **Never read those files whole. Look up the piece you need** ([ADR-051](docs/decisions.md)):
+- **Never read the docs whole. Look up the piece you need** ([ADR-051](docs/decisions.md)):
 
 ```bash
-python -m scripts.docs_lookup next              # the next task in the run order
-python -m scripts.docs_lookup task 2.1          # a task row, verbatim, with its branch
+python -m scripts.docs_lookup next              # the current wave's next task
+python -m scripts.docs_lookup task W1.3         # a wave row, verbatim, with its branch
 python -m scripts.docs_lookup adr 37 41         # ADR entries in full
 python -m scripts.docs_lookup roadmap 11.1      # an open question
 python -m scripts.docs_lookup req "User roles"  # a requirements section (`stack <heading>` for tech_stack.md)
 ```
 
-- A `Blocked` task waits on an open question in `docs/roadmap.md`: make and log the ADR first,
-  never implement it. Settled questions are not re-opened; check an ADR's **Rejected** first.
+- Work that waits on an open question in `docs/roadmap.md` is never put in a wave: make and log
+  the ADR first. Settled questions are not re-opened; check an ADR's **Rejected** first.
 - Docs state intent; the **code states fact**. Re-measure any number or constraint from a doc
   before it sets a task's scope (ADR-040).
 
 ## Workflow
 
-- **`/next-task` executes a task** (ADR-038, ADR-051): first open run-order entry, one task = one
-  branch `<epic-branch>-<task-id>` from updated `main` = one PR (ADR-037), squash-merged by the
-  human. Plan Mode approval only for risky tasks (models/migrations, auth/security, >~5 files).
-  It never merges or promotes. Confirm which task a change belongs to before broad work.
+- **`/next-task` executes a task** (ADR-038, ADR-051, ADR-057): the current wave's first open
+  row, one task = one branch `w<wave>.<n>-<slug>` from updated `main` = one PR (ADR-037),
+  squash-merged by the human. Plan Mode approval only for risky tasks (models/migrations,
+  auth/security, >~5 files). It never merges or promotes. Confirm which task a change belongs to
+  before broad work.
+- **`/plan-wave` closes a wave and plans the next** (ADR-057): when every row is `Done` or
+  `Dropped`, it writes the review into `docs/wave_reviews.md`, triages the Inbox, updates the
+  milestones and drafts the next wave — always through Plan Mode, as one PR.
 - `main` integrates; `production` is what's deployed (ADR-010). A release is its own PR from
   `main`, titled `Release vX.Y.Z` (ADR-042), merged with a merge commit (ADR-041);
   `.github/workflows/release.yml` tags it. Until 12.5, a `0.y.z` release PR records local
@@ -64,7 +72,7 @@ python manage.py collectstatic --noinput
 docker compose up --build                      # production image (DEBUG=False): rebuild after changes
 ```
 
-CI: `.github/workflows/ci.yml` on every PR into `main`/`production` (no `pytest` yet: 6.12, 6.24);
+CI: `.github/workflows/ci.yml` on every PR into `main`/`production` (no `pytest` yet: W1.1);
 `release.yml` tags releases.
 
 ## Settings (ADR-028)
@@ -97,15 +105,16 @@ CI: `.github/workflows/ci.yml` on every PR into `main`/`production` (no `pytest`
   `autocomplete_fields` stays unused until that endpoint logs its reads (2.28).
 - Cost math lives in model `@property`s **and** is re-implemented inline with `float()` in
   `Dashboard`, `Base_recipe`, `Product_List`; margins exist only in the views. Change both until
-  Epic 4's service layer consolidates them.
+  M3's costing service consolidates them.
 - **Deliberate quirks, don't fix as a drive-by** (the guard hook blocks it): `categorie`,
-  `Bs_Ingredients`, `Recipe_Ingredients` stay until 3.73/3.74 delete them (ADR-039);
+  `Bs_Ingredients`, `Recipe_Ingredients` stay until a wave row that says `from 3.73` or `from 3.74`
+  deletes them, in M3 (ADR-039);
   `Supplier.phone` is an `IntegerField`, `RawMaterial.quantity` a `CharField`.
 - Views are generic CBVs with `fields = '__all__'`, no ModelForms; CSV exports are hand-built in
   views. Every view needs a login (`LoginRequiredMiddleware`, 2.17) unless marked
   `@login_not_required`, and `bakery/tests.py` pins that list. Each `control` view also carries its
   own guard, `LoginRequiredMixin` or `@login_required` (2.6): `control/tests.py` drops the
   middleware and expects every route still closed. **Any signed-in user reaches every
-  `control` view**, and `User_Create`/`User_Update` expose `is_superuser`. Those are owned by 2.7
-  and 4.7; don't patch them as a drive-by.
+  `control` view**, and `User_Create`/`User_Update` expose `is_superuser`: W1.3 makes the user views
+  superuser-only (ADR-058), and M2 brings per-bakery roles. Don't patch them as a drive-by.
 - Templates per app (`APP_DIRS = True`); shared static in `bakery/static/`, no bundler.

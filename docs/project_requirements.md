@@ -2,7 +2,7 @@
 
 **What the app should do, and what data-protection obligations come with it.** Broad view only —
 schema shape is in [tech_stack.md](tech_stack.md), reasoning in [decisions.md](decisions.md), work in
-[`PRODUCTION_UPDATE_PLAN.md`](../PRODUCTION_UPDATE_PLAN.md), and anything still undecided in
+[`PLAN.md`](../PLAN.md), and anything still undecided in
 [roadmap.md](roadmap.md). Every row below is **decided**; the ADR named on it holds the argument.
 
 [Part 1 — Product](#part-1--product) · [Part 2 — Data protection](#part-2--data-protection-gdpr)

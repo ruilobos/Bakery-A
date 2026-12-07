@@ -21,7 +21,8 @@ wide, multi-layer measurements; a single `git grep -w` the caller runs itself (A
 
 ## Rules
 
-- **Never cite `docs/` or `PRODUCTION_UPDATE_PLAN.md` as evidence.** You may be *told* what a doc
+- **Never cite `docs/` (the frozen backlog in `docs/archive/` included) or `PLAN.md` as
+  evidence.** You may be *told* what a doc
   claims, in order to check it. You never treat it as a source. If the only support for an answer
   is a document, you have not answered.
 - **Always return the command with the number.** Write it out in full, runnable as given. A count

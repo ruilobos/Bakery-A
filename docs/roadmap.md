@@ -5,13 +5,14 @@ settled. This is the only place open questions live — if one appears in
 [project_requirements.md](project_requirements.md), [tech_stack.md](tech_stack.md) or
 [decisions.md](decisions.md), that is a bug in those files.
 
-The flow is one-directional: **question here → decided → [ADR](decisions.md) → task(s) in
-[PRODUCTION_UPDATE_PLAN.md](../PRODUCTION_UPDATE_PLAN.md)**, and the row is deleted from here.
+The flow is one-directional: **question here → decided → [ADR](decisions.md) → work in
+[PLAN.md](../PLAN.md)** (a wave row, or a milestone's "Done when"), and the row is deleted from here.
 
-- **IDs are stable and referenced by `Blocked` rows in the backlog.** `10.x` product and
-  requirements, `11.x` data protection, `9.x` stack. Never renumber, never reuse.
-- **An open question is not permission to build against it.** A blocked task stays blocked until the
-  ADR exists.
+- **IDs are stable and referenced by `Blocked` rows in the frozen backlog** (`docs/archive/`) and
+  by milestones in `PLAN.md`. `10.x` product and requirements, `11.x` data protection, `9.x`
+  stack. Never renumber, never reuse.
+- **An open question is not permission to build against it.** Work that waits on one is never put
+  in a wave until the ADR exists; the wave plans the decision instead (ADR-057).
 - **The detail here is deliberate.** These rows are longer than a backlog note because the detail is
   what the decision needs. Compress them when they are answered, not before.
 - **Work that just needs doing is not a decision** — that belongs in the backlog. The test: is the

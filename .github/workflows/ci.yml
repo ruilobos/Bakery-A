@@ -4,8 +4,9 @@
 # Every PR into `main` or `production` gets the Django system check, a check for
 # missing migrations, a check that template static references resolve, ruff's
 # lint and format checks, a `docker build` of the deploy image (ADR-004), the
-# `scripts/` tooling tests and a check that the hashed locks match their `.in`
-# files. Each job is its own check, advisory until 6.13 makes them required.
+# `scripts/` tooling tests, a check that the hashed locks match their `.in`
+# files, and a check that no PR changes the frozen backlog in `docs/archive/`
+# (ADR-057). Each job is its own check, advisory until 6.13 makes them required.
 #
 # No app test run and no deploy step: 6.12 extends this workflow with the test
 # suite rather than replacing it, and there is no host yet. When there is, deploys
@@ -130,6 +131,32 @@ jobs:
       - name: scripts/ tests
         # When 6.23 swaps the runner, scripts/ must stay collected (ADR-044).
         run: python3 -m unittest discover -s scripts -t .
+
+  archive:
+    name: Frozen archive
+    # docs/archive/ holds the old backlog, frozen as reference (ADR-057). A PR may
+    # add a file there, as the one that froze it did, but never change or delete
+    # one. The checkout is GitHub's merge commit, so its first parent is the base
+    # branch and the diff between them is exactly what the PR changes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Nothing in docs/archive/ changed
+        run: |
+          changed=$(git diff --no-renames --name-only --diff-filter=MD HEAD^1 HEAD -- docs/archive/)
+          if [ -n "$changed" ]; then
+            echo "::error::docs/archive/ is frozen (ADR-057). This PR changes or deletes:"
+            echo "$changed"
+            exit 1
+          fi
+          echo "docs/archive/ is unchanged."
 
   locks:
     name: Lock drift

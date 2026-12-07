@@ -7,8 +7,8 @@ deliberately not repeated here.
 
 - **Current** is factual — don't change it without checking the code.
 - **Decision** is the outcome in a line, plus the backlog task IDs that deliver it.
-- Once a row is decided it must also exist as a task in
-  [`PRODUCTION_UPDATE_PLAN.md`](../PRODUCTION_UPDATE_PLAN.md).
+- Once a row is decided, the work it needs is planned in
+  [`PLAN.md`](../PLAN.md): a wave row, or a milestone's "Done when" (ADR-057).
 
 [Runtime](#runtime) · [Dependencies](#dependencies) · [Backend](#backend-architecture) ·
 [Data model](#data-model) · [Frontend](#frontend) · [Infrastructure](#infrastructure--operations) ·
