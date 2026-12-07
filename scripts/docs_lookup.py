@@ -4,18 +4,22 @@ Print one excerpt of the planning docs, so a session never loads them whole (ADR
 The task loop used to fetch these excerpts through LLM subagents, which took from
 minutes to hours a lookup and could stall on their own. This reads the files directly.
 
-    python -m scripts.docs_lookup next              # the first Run-order entry not Done
-    python -m scripts.docs_lookup task 2.1 6.26     # task rows, verbatim, with their branch
+    python -m scripts.docs_lookup next              # the current wave's first open row
+    python -m scripts.docs_lookup task W1.3         # current-wave rows, with their branch
     python -m scripts.docs_lookup adr 37 41         # ADR entries in full, following supersession
     python -m scripts.docs_lookup roadmap 11.1      # open-question rows
     python -m scripts.docs_lookup req "User roles"  # a section of project_requirements.md
     python -m scripts.docs_lookup stack Runtime     # a section of tech_stack.md
+    python -m scripts.docs_lookup old 2.7           # a frozen backlog row: planning only
 
-A task that is `Blocked`, or whose Notes cite no ADR, is flagged: `/next-task` stops at
-both (ADR-038, ADR-048). The docs' claims about the code are printed as written, never
-re-measured; that is `codecheck`'s job (ADR-040).
+Work comes only from PLAN.md's current wave (ADR-057). `task` refuses an ID of the old
+backlog, which is frozen; `old` prints one of its rows under a banner saying it is not
+work, for `/plan-wave` planning a wave, and for a task reading the rows its Refs name
+with `from <id>`. A row whose Refs cite no
+ADR is flagged: `/next-task` stops there (ADR-038). The docs' claims about the code are
+printed as written, never re-measured; that is `codecheck`'s job (ADR-040).
 
-Standard library only, like the guard hooks whose backlog parsing it shares.
+Standard library only, like the guard hooks whose plan parsing it shares.
 """
 
 import argparse
@@ -23,15 +27,21 @@ import os
 import re
 import sys
 
-from scripts.guard_hooks import PLAN, epic_branches, row_cells
+from scripts.guard_hooks import PLAN, WAVE_ROW, row_cells, wave_id
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ARCHIVE = "docs/archive/PRODUCTION_UPDATE_PLAN.md"
 DECISIONS = "docs/decisions.md"
 ROADMAP = "docs/roadmap.md"
 REQUIREMENTS = "docs/project_requirements.md"
 TECH_STACK = "docs/tech_stack.md"
 
-RUN_ORDER_ROW = re.compile(r"^\| \d+ \| (\d+\.\d+) \|(.*)\|\s*$", re.MULTILINE)
+OLD_ID = re.compile(r"\d+\.\d+")
+ARCHIVED = (
+    "ARCHIVED: a row of the frozen backlog, reference only, never work (ADR-057). Work "
+    "comes only from PLAN.md's current wave; a wave row that takes this over says "
+    "`from {id}`."
+)
 ADR_CITATION = re.compile(r"ADR-\d+")
 SUPERSEDED_BY = re.compile(r"Superseded by (\d{3})")
 ADR_NUMBER = re.compile(r"\b\d{3}\b")
@@ -47,53 +57,87 @@ def read(name, root=ROOT):
         return file.read()
 
 
+def _status_is(status, word):
+    return status.replace("*", "").strip().startswith(word)
+
+
 def is_done(status):
-    return status.replace("*", "").strip().startswith("Done")
+    return _status_is(status, "Done")
+
+
+def is_dropped(status):
+    return _status_is(status, "Dropped")
 
 
 def task(plan, task_id):
-    """A task's row, verbatim, with its branch and the flags `/next-task` stops at."""
-    cells = row_cells(plan, task_id)
-    if not cells or len(cells) < 4:
-        raise NotFound(f"no task {task_id} in {PLAN}")
-    _, text, status, notes = cells[:4]
-    epic = task_id.split(".")[0]
-    branch = epic_branches(plan).get(epic)
-    lines = [
-        f"Task {task_id} · branch {branch}-{task_id}"
-        if branch
-        else f"Task {task_id} · epic {epic} has no branch in the glance table",
-        f"Task:   {text}",
-        f"Status: {status}",
-        f"Notes:  {notes}",
-    ]
-    if "Blocked" in status:
-        lines.append(
-            "! Blocked: do not implement. Its Notes name the roadmap question; "
-            "check it with `roadmap <id>` and report it."
+    """A current-wave row, verbatim, with its branch and the flags `/next-task` stops at."""
+    if OLD_ID.fullmatch(task_id):
+        raise NotFound(
+            f"{task_id} is a task of the frozen backlog: reference only, never work "
+            f"(ADR-057). Work comes only from {PLAN}'s current wave; `old {task_id}` "
+            "prints the archived row, for planning a wave."
         )
-    if not is_done(status) and not ADR_CITATION.search(notes):
-        lines.append("! Its Notes cite no ADR: a backlog defect, not a task to start.")
+    key = wave_id(task_id) or task_id
+    cells = row_cells(plan, key)
+    if not cells or len(cells) < 5:
+        raise NotFound(f"no task {task_id} in {PLAN}'s current wave")
+    _, text, status, done_when, refs = cells[:5]
+    lines = [
+        f"Task {key} · branch {key.lower()}-<slug>",
+        f"Task:      {text}",
+        f"Status:    {status}",
+        f"Done when: {done_when}",
+        f"Refs:      {refs}",
+    ]
+    if is_dropped(status):
+        lines.append("! Dropped: not work. The next wave review gives the reason.")
+    elif not is_done(status) and not ADR_CITATION.search(refs):
+        lines.append("! Its Refs cite no ADR: a plan defect, not a task to start.")
     return "\n".join(lines)
 
 
-def run_order(plan):
-    """The Run order's entries, in order, as (task ID, why-here) pairs."""
-    section = plan.partition("### Run order")[2].partition("\n## ")[0]
-    return [(task_id, why.strip()) for task_id, why in RUN_ORDER_ROW.findall(section)]
+def current_wave(plan):
+    """The current wave's heading, and its task IDs in table order."""
+    _, found, rest = plan.partition("\n## Current wave")
+    if not found:
+        raise NotFound(
+            f"{PLAN} has no `## Current wave` section: run /plan-wave to plan one "
+            "(ADR-057). Stop."
+        )
+    body = rest.partition("\n## ")[0]
+    heading = "Current wave" + body.partition("\n")[0]
+    return heading, WAVE_ROW.findall(body)
 
 
 def next_task(plan):
-    """The first Run-order entry not Done (ADR-048), never skipping one."""
-    for task_id, why in run_order(plan):
-        status = row_cells(plan, task_id)
-        if status and len(status) > 2 and is_done(status[2]):
+    """The current wave's first row not Done or Dropped (ADR-057), never skipping one."""
+    heading, task_ids = current_wave(plan)
+    for task_id in task_ids:
+        cells = row_cells(plan, task_id)
+        status = cells[2] if cells and len(cells) > 2 else ""
+        if is_done(status) or is_dropped(status):
             continue
-        reason = f"Run order: {why}\n" if why else ""
-        return reason + task(plan, task_id)
+        return f"{heading}\n" + task(plan, task_id)
     raise NotFound(
-        "every Run-order entry is Done: the next step owes its run order, written in a "
-        "backlog PR (ADR-048). Stop."
+        f"{heading} is complete: every row is Done or Dropped. Run /plan-wave to review "
+        "it and plan the next wave (ADR-057). Stop."
+    )
+
+
+def old(archive, task_id):
+    """A row of the frozen backlog, under the banner that says it is not work."""
+    cells = row_cells(archive, task_id) if OLD_ID.fullmatch(task_id) else None
+    if not cells or len(cells) < 4:
+        raise NotFound(f"no task {task_id} in {ARCHIVE}")
+    _, text, status, notes = cells[:4]
+    return "\n".join(
+        [
+            ARCHIVED.format(id=task_id),
+            f"Task {task_id} (archived)",
+            f"Task:   {text}",
+            f"Status: {status}",
+            f"Notes:  {notes}",
+        ]
     )
 
 
@@ -165,6 +209,9 @@ def lookup(command, args, root=None):
     if command == "task":
         plan = read(PLAN, root)
         return "\n\n".join(task(plan, task_id) for task_id in args)
+    if command == "old":
+        archive = read(ARCHIVE, root)
+        return "\n\n".join(old(archive, task_id) for task_id in args)
     if command == "adr":
         decisions = read(DECISIONS, root)
         return "\n\n".join(adr(decisions, number) for number in args)
@@ -180,8 +227,13 @@ def main(argv=None, stdout=None, stderr=None):
     stderr = stderr or sys.stderr
     parser = argparse.ArgumentParser(prog="python -m scripts.docs_lookup")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("next", help="the first Run-order entry not Done")
-    commands.add_parser("task", help="task rows by ID").add_argument("ids", nargs="+")
+    commands.add_parser("next", help="the current wave's first row not Done or Dropped")
+    commands.add_parser("task", help="current-wave rows by ID").add_argument(
+        "ids", nargs="+"
+    )
+    commands.add_parser(
+        "old", help="frozen backlog rows by ID, for planning a wave only"
+    ).add_argument("ids", nargs="+")
     commands.add_parser("adr", help="ADR entries by number").add_argument(
         "ids", nargs="+", type=int
     )

@@ -1,4 +1,4 @@
-"""Tests for the guard hooks (task 1.15, ADR-038; the rename guard, ADR-039)."""
+"""Tests for the guard hooks (task 1.15, ADR-038; the rename guard, ADR-039; ADR-057)."""
 
 import io
 import json
@@ -17,37 +17,34 @@ from scripts.guard_hooks import (
     main,
     pushed_branches,
     respelled,
+    takes_over,
     task_of,
     task_status,
+    wave_id,
 )
 
 GUARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "guard_hooks.py")
 
-# The shape of PRODUCTION_UPDATE_PLAN.md that the guard reads: the glance table that
-# names each epic's branch, and task rows whose third cell is the status. 1.15's task
-# cell carries an escaped pipe, which must not shift the cells.
+# The shape of PLAN.md that the guard reads (ADR-057): the current wave's rows, whose
+# third cell is the status and fifth the Refs, where `from <id>` names the frozen
+# backlog's task a row takes over. W2.15's task cell carries an escaped pipe, which must
+# not shift the cells.
 PLAN = """\
 # Plan
 
-## Backlog at a glance
+## Milestones
 
-| Epic | Name | Branch | Status | Tasks | Blocked by |
-|---|---|---|---|---|---|
-| [1](#epic-1) | Stabilize the repository | `phase-1-repo-cleanup` | In progress | 2 | - |
-| 3 | Database redesign | `phase-3-db-redesign` | Not started | 1 | Epic 19 |
-
-## Epic 1
-
-| ID | Task | Status | Notes |
+| ID | Milestone | Done when | Status |
 |---|---|---|---|
-| 1.1 | Something already done | **Done** 2026-09-01 | ADR-001 |
-| 1.15 | Guard hooks: `a \\| b` | Not started | ADR-038 |
+| M1 | **Safe today** | No known hole | **Now** |
 
-## Epic 3
+## Current wave: W2 · M1 Safe today
 
-| ID | Task | Status | Notes |
-|---|---|---|---|
-| 3.74 | Build `Category`, drop `categorie` | Not started | ADR-032 |
+| ID | Task | Status | Done when | Refs |
+|---|---|---|---|---|
+| W2.1 | Something already done | **Done** 2026-12-08 · PR #80 | Done | ADR-001 |
+| W2.15 | Guard hooks: `a \\| b` | Not started | It blocks | ADR-038 · from 1.15 |
+| W2.20 | Build `Category`, drop `categorie` | Not started | One table | ADR-032 · from 3.74 |
 """
 
 FIELD = 'categorie = models.CharField("Category", max_length=30)\n'
@@ -96,7 +93,7 @@ class GitCallsTests(unittest.TestCase):
 
 class PushedBranchesTests(unittest.TestCase):
     def test_destinations(self):
-        task = "phase-1-repo-cleanup-1.15"
+        task = "w2.15-guard-hooks"
         cases = [
             ([], "main", {"main"}),
             (["origin"], task, {task}),
@@ -122,8 +119,8 @@ class PushedBranchesTests(unittest.TestCase):
 
 
 class RespelledTests(unittest.TestCase):
-    def names(self, removed, added, task=None):
-        return [identifier.name for identifier in respelled(removed, added, task)]
+    def names(self, removed, added, owners=()):
+        return [identifier.name for identifier in respelled(removed, added, owners)]
 
     def test_respellings_are_caught(self):
         cases = [
@@ -177,32 +174,62 @@ class RespelledTests(unittest.TestCase):
                 self.assertEqual(self.names(removed, added), [])
 
     def test_the_deleting_task_may_respell_its_own_identifier(self):
-        self.assertEqual(self.names(FIELD, RESPELLED, task="3.74"), [])
-        self.assertEqual(self.names(FIELD, RESPELLED, task="3.73"), ["categorie"])
-        self.assertEqual(self.names("Bs_Ingredients", "RecipeLine", task="3.73"), [])
+        self.assertEqual(self.names(FIELD, RESPELLED, owners={"3.74"}), [])
+        self.assertEqual(self.names(FIELD, RESPELLED, owners={"3.73"}), ["categorie"])
+        self.assertEqual(
+            self.names("Bs_Ingredients", "RecipeLine", owners={"3.73", "6.1"}), []
+        )
 
 
 class TaskTests(unittest.TestCase):
     def test_task_branches(self):
-        self.assertEqual(task_of("phase-1-repo-cleanup-1.15", PLAN), "1.15")
-        self.assertEqual(task_of("phase-3-db-redesign-3.74", PLAN), "3.74")
+        self.assertEqual(task_of("w2.15-guard-hooks", PLAN), "W2.15")
+        self.assertEqual(task_of("w2.20-category", PLAN), "W2.20")
 
     def test_other_branches_are_not_task_branches(self):
         for branch in (
             "main",
             "",
             "chore-backlog-1.15-notes",
-            "chore-backlog-1.15",
-            "phase-1-repo-cleanup-3.74",
-            "phase-1-repo-cleanup",
+            "chore-plan-w3",
+            "w2.15",
+            "W2.15-guard-hooks",
+            "w9.9-not-in-the-wave",
+            "phase-1-repo-cleanup-1.15",
         ):
             with self.subTest(branch=branch):
                 self.assertIsNone(task_of(branch, PLAN))
 
     def test_status_is_the_third_cell(self):
-        self.assertEqual(task_status(PLAN, "1.15"), "Not started")
-        self.assertEqual(task_status(PLAN, "1.1"), "**Done** 2026-09-01")
-        self.assertIsNone(task_status(PLAN, "9.9"))
+        self.assertEqual(task_status(PLAN, "W2.15"), "Not started")
+        self.assertEqual(task_status(PLAN, "W2.1"), "**Done** 2026-12-08 · PR #80")
+        self.assertIsNone(task_status(PLAN, "W9.9"))
+
+    def test_wave_ids(self):
+        self.assertEqual(wave_id("w2.15"), "W2.15")
+        self.assertEqual(wave_id("W2.15"), "W2.15")
+        for text in ("2.15", "w2", "w2.15-x", "", None):
+            with self.subTest(text=text):
+                self.assertIsNone(wave_id(text))
+
+
+class TakesOverTests(unittest.TestCase):
+    def refs(self, refs):
+        row = f"| W5.1 | A task | Not started | Done | {refs} |"
+        return takes_over(f"{row}\n", "W5.1")
+
+    def test_the_ids_after_from_are_taken_over(self):
+        self.assertEqual(self.refs("ADR-032 · from 3.74"), {"3.74"})
+        self.assertEqual(self.refs("ADR-034 · from 6.12, 6.24"), {"6.12", "6.24"})
+        self.assertEqual(self.refs("ADR-039 · from 3.73 and 3.74"), {"3.73", "3.74"})
+
+    def test_ids_not_after_from_are_not(self):
+        self.assertEqual(self.refs("ADR-032; 3.74 is related"), set())
+        self.assertEqual(self.refs("ADR-032"), set())
+
+    def test_no_task_takes_over_nothing(self):
+        self.assertEqual(takes_over(PLAN, None), set())
+        self.assertEqual(takes_over(PLAN, "W9.9"), set())
 
 
 def _remove_read_only(function, path, _):
@@ -218,11 +245,11 @@ class RepoTests(unittest.TestCase):
         self.root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.root, onerror=_remove_read_only)
         self.git("init", "-q", "-b", "main")
-        self.write("PRODUCTION_UPDATE_PLAN.md", PLAN)
+        self.write("PLAN.md", PLAN)
         self.write("models.py", FIELD)
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "base")
-        self.git("switch", "-q", "-c", "phase-1-repo-cleanup-1.15")
+        self.git("switch", "-q", "-c", "w2.15-guard-hooks")
 
     def git(self, *args):
         identity = ["-c", "user.name=Guard", "-c", "user.email=guard@example.com"]
@@ -242,7 +269,7 @@ class RepoTests(unittest.TestCase):
     def set_status(self, task, status):
         row = next(line for line in PLAN.splitlines() if line.startswith(f"| {task} |"))
         self.write(
-            "PRODUCTION_UPDATE_PLAN.md",
+            "PLAN.md",
             PLAN.replace(row, row.replace("Not started", status)),
         )
 
@@ -260,36 +287,36 @@ class RepoTests(unittest.TestCase):
     # stale status
 
     def test_a_commit_with_the_status_unchanged_is_blocked(self):
-        self.assertBlocked(self.bash("git commit -m work"), "1.15", '"Not started"')
+        self.assertBlocked(self.bash("git commit -m work"), "W2.15", '"Not started"')
 
     def test_a_staged_status_change_lets_the_commit_through(self):
-        self.set_status("1.15", "**Done** 2026-10-09")
-        self.git("add", "PRODUCTION_UPDATE_PLAN.md")
+        self.set_status("W2.15", "**Done** 2026-10-09")
+        self.git("add", "PLAN.md")
         self.assertEqual(self.bash("git commit -m work"), [])
 
     def test_a_status_change_staged_by_the_same_command_counts(self):
-        self.set_status("1.15", "In progress")
+        self.set_status("W2.15", "In progress")
         for command in (
             "git add -A && git commit -m work",
-            "git add PRODUCTION_UPDATE_PLAN.md models.py && git commit -m work",
+            "git add PLAN.md models.py && git commit -m work",
             "git add . && git commit -m work",
             "git commit -am work",
-            "git commit -m work -- PRODUCTION_UPDATE_PLAN.md",
+            "git commit -m work -- PLAN.md",
         ):
             with self.subTest(command=command):
                 self.assertEqual(self.bash(command), [])
 
     def test_an_unstaged_status_change_does_not_count(self):
-        self.set_status("1.15", "In progress")
+        self.set_status("W2.15", "In progress")
         for command in (
             "git commit -m work",
             "git add models.py && git commit -m work",
         ):
             with self.subTest(command=command):
-                self.assertBlocked(self.bash(command), "1.15")
+                self.assertBlocked(self.bash(command), "W2.15")
 
     def test_later_commits_on_the_branch_pass(self):
-        self.set_status("1.15", "In progress")
+        self.set_status("W2.15", "In progress")
         self.git("commit", "-q", "-am", "status")
         self.assertEqual(self.bash("git commit -m 'review fixes'"), [])
 
@@ -300,26 +327,26 @@ class RepoTests(unittest.TestCase):
     # respelling
 
     def test_a_staged_respelling_is_blocked(self):
-        self.set_status("1.15", "In progress")
+        self.set_status("W2.15", "In progress")
         self.write("models.py", RESPELLED)
         self.git("add", "-A")
         self.assertBlocked(self.bash("git commit -m work"), "`categorie`", "3.74")
 
     def test_a_respelling_staged_by_the_same_command_is_blocked(self):
-        self.set_status("1.15", "In progress")
+        self.set_status("W2.15", "In progress")
         self.write("models.py", RESPELLED)
         self.assertBlocked(self.bash("git add -A && git commit -m work"), "`categorie`")
         self.assertBlocked(self.bash("git commit -am work"), "`categorie`")
 
     def test_an_unstaged_respelling_is_not_in_the_commit(self):
-        self.set_status("1.15", "In progress")
-        self.git("add", "PRODUCTION_UPDATE_PLAN.md")
+        self.set_status("W2.15", "In progress")
+        self.git("add", "PLAN.md")
         self.write("models.py", RESPELLED)
         self.assertEqual(self.bash("git commit -m work"), [])
 
     def test_the_deleting_task_may_respell_on_its_own_branch(self):
-        self.git("switch", "-q", "-c", "phase-3-db-redesign-3.74", "main")
-        self.set_status("3.74", "In progress")
+        self.git("switch", "-q", "-c", "w2.20-category", "main")
+        self.set_status("W2.20", "In progress")
         self.write("models.py", RESPELLED)
         self.assertEqual(self.bash("git add -A && git commit -m category"), [])
 
@@ -357,7 +384,7 @@ class RepoTests(unittest.TestCase):
         self.assertBlocked(self.bash("git push"), "main")
 
     def test_a_push_of_the_task_branch_passes(self):
-        self.assertEqual(self.bash("git push -u origin phase-1-repo-cleanup-1.15"), [])
+        self.assertEqual(self.bash("git push -u origin w2.15-guard-hooks"), [])
 
     def test_git_dash_c_names_the_repository(self):
         self.git("switch", "-q", "main")
@@ -372,7 +399,7 @@ class RepoTests(unittest.TestCase):
         stderr = io.StringIO()
         status = main(io.BytesIO(json.dumps(event).encode("utf-8")), stderr)
         self.assertEqual(status, 2)
-        self.assertIn("1.15", stderr.getvalue())
+        self.assertIn("W2.15", stderr.getvalue())
 
     def test_the_script_runs_as_claude_code_calls_it(self):
         event = {"tool_name": "Bash", "tool_input": {"command": "git push"}}
