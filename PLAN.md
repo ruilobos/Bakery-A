@@ -51,7 +51,7 @@ release it — `production` still runs `v0.1.0`, from before the Django 5.2 upgr
 
 | ID | Task | Status | Done when | Refs |
 |---|---|---|---|---|
-| W1.1 | Run the app test suite in CI against PostgreSQL 17, as its own job | Not started | A PR with a failing test shows a red check | ADR-034, ADR-011 · from 6.12, 6.24 |
+| W1.1 | Run the app test suite in CI against PostgreSQL 17, as its own job | In progress | A PR with a failing test shows a red check | ADR-034, ADR-011 · from 6.12, 6.24 |
 | W1.2 | Smoke tests for login, the dashboard and each main screen | Not started | A signed-in GET of each screen returns 200, in `pytest` | ADR-034 · from 6.8 |
 | W1.3 | Only superusers reach the four user-management views | Not started | A signed-in non-superuser gets 403 from the user list, create, update and delete views; tests pin it | ADR-058 · from 2.7 |
 | W1.4 | Deleting a user deactivates the account | Not started | The delete view leaves the user with `is_active=False` and touches no raw material (it deletes a `RawMaterial` today); a regression test pins it | ADR-054 · from 6.7 |
@@ -64,4 +64,5 @@ release it — `production` still runs `v0.1.0`, from before the Django 5.2 upgr
 Things found during a task that are not that task: one line each, with the PR that found it. The next
 review plans each one, moves it to [`docs/roadmap.md`](docs/roadmap.md), or drops it with a reason.
 
-- *(empty)*
+- Deleting a base-recipe line never deletes it: `Br_Ingre_Delete` has no `success_url`, a known
+  defect `control/tests.py` pins as an `xfail` citing 6.27. M1 promises no known hole. (W1.1)
