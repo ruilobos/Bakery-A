@@ -1,16 +1,16 @@
-# Minimal CI — tasks 1.11, 1.13, 1.21, 6.10 and 19.17 (ADR-011, as amended by
-# ADR-044 and ADR-045; ADR-029 for the locks).
+# CI — tasks 1.11, 1.13, 1.21, 6.10, 19.17 and W1.1 (ADR-011, as amended by
+# ADR-044 and ADR-045; ADR-029 for the locks; ADR-034 for the test runner).
 #
 # Every PR into `main` or `production` gets the Django system check, a check for
-# missing migrations, a check that template static references resolve, ruff's
-# lint and format checks, a `docker build` of the deploy image (ADR-004), the
-# `scripts/` tooling tests, a check that the hashed locks match their `.in`
-# files, and a check that no PR changes the frozen backlog in `docs/archive/`
-# (ADR-057). Each job is its own check, advisory until 6.13 makes them required.
+# missing migrations, a check that template static references resolve, the app
+# test suite under `pytest` against PostgreSQL 17, ruff's lint and format checks,
+# a `docker build` of the deploy image (ADR-004), the `scripts/` tooling tests, a
+# check that the hashed locks match their `.in` files, and a check that no PR
+# changes the frozen backlog in `docs/archive/` (ADR-057). Each job is its own
+# check, advisory until W1.6 makes them required.
 #
-# No app test run and no deploy step: 6.12 extends this workflow with the test
-# suite rather than replacing it, and there is no host yet. When there is, deploys
-# will come from Railway watching `production` (ADR-031), never from CI.
+# No deploy step: there is no host yet. When there is, deploys will come from
+# Railway watching `production` (ADR-031), never from CI.
 
 name: CI
 
@@ -73,6 +73,58 @@ jobs:
         # collectstatic in Docker build never reads templates; this fails a template
         # that names a static file the finders cannot find (1.13, ADR-045).
         run: python -m scripts.check_static_refs
+
+  tests:
+    name: Tests
+    # The app suite under pytest (ADR-034). Its `django_db` tests need a real
+    # server, so it runs against the PostgreSQL major every environment pins
+    # (ADR-026); the service and its credentials exist only for this job.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: bakery
+          POSTGRES_PASSWORD: ci-only-placeholder
+          POSTGRES_DB: bakery
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bakery -d bakery"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DJANGO_SETTINGS_MODULE: bakery.settings.test
+      # test.py imports base.py, which has no defaults for these (2.1, 2.19).
+      # pytest-django creates its own `test_bakery` database on this server.
+      SECRET_KEY: ci-only-placeholder
+      DATABASE_URL: postgres://bakery:ci-only-placeholder@localhost:5432/bakery
+      ALLOWED_HOSTS: localhost
+      DEBUG: 'False'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          # The Dockerfile's base image, python:3.13-slim, the one source of the
+          # version (ADR-025): change the two together.
+          python-version: '3.13'
+
+      - name: Install dependencies
+        # The runtime set plus the test tooling, hashed (ADR-029).
+        run: python -m pip install --require-hashes -r requirements/dev.txt
+
+      - name: pytest
+        # pyproject.toml's [tool.pytest.ini_options] sets the settings module and
+        # measures coverage without enforcing it; collection starts at the repo
+        # root, so the scripts/ unittest tests run here too (ADR-044).
+        run: python -m pytest
 
   lint:
     name: Lint

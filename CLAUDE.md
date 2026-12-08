@@ -72,8 +72,8 @@ python manage.py collectstatic --noinput
 docker compose up --build                      # production image (DEBUG=False): rebuild after changes
 ```
 
-CI: `.github/workflows/ci.yml` on every PR into `main`/`production` (no `pytest` yet: W1.1);
-`release.yml` tags releases.
+CI: `.github/workflows/ci.yml` on every PR into `main`/`production`, its `Tests` job running
+`pytest` against a `postgres:17` service (W1.1); `release.yml` tags releases.
 
 ## Settings (ADR-028)
 

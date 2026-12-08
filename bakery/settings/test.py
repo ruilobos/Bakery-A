@@ -1,12 +1,12 @@
 """
 Test settings (ADR-028).
 
-Deliberately minimal. There is no test suite yet — task **6.23** adopts
-`pytest` + `pytest-django` + `pytest-cov` and owns extending this module, so it
-holds only what is true regardless of runner rather than guessing at pytest's
-needs in advance.
+Deliberately minimal: only what is true of every test run. `pytest` loads this
+module through pyproject.toml's [tool.pytest.ini_options] (ADR-034), and CI's
+Tests job runs the suite against PostgreSQL 17 (W1.1). `manage.py test` is not
+the runner: it finds only the scripts/ unittest tests and skips the rest.
 
-    DJANGO_SETTINGS_MODULE=bakery.settings.test python manage.py test
+    pytest
 """
 
 from bakery.settings.base import *
