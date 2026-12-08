@@ -52,7 +52,7 @@ release it — `production` still runs `v0.1.0`, from before the Django 5.2 upgr
 | ID | Task | Status | Done when | Refs |
 |---|---|---|---|---|
 | W1.1 | Run the app test suite in CI against PostgreSQL 17, as its own job | **Done** 2026-12-08 · PR #75 | A PR with a failing test shows a red check | ADR-034, ADR-011 · from 6.12, 6.24 |
-| W1.2 | Smoke tests for login, the dashboard and each main screen | Not started | A signed-in GET of each screen returns 200, in `pytest` | ADR-034 · from 6.8 |
+| W1.2 | Smoke tests for login, the dashboard and each main screen | In progress | A signed-in GET of each screen returns 200, in `pytest` | ADR-034 · from 6.8 |
 | W1.3 | Only superusers reach the four user-management views | Not started | A signed-in non-superuser gets 403 from the user list, create, update and delete views; tests pin it | ADR-058 · from 2.7 |
 | W1.4 | Deleting a user deactivates the account | Not started | The delete view leaves the user with `is_active=False` and touches no raw material (it deletes a `RawMaterial` today); a regression test pins it | ADR-054 · from 6.7 |
 | W1.5 | Remove the legacy deploy files: the Heroku `Procfile` and `initdb/` | Not started | Both are gone, and the launcher and compose still start the app | ADR-015 · from 7.9 |
