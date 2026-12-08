@@ -53,7 +53,7 @@ release it — `production` still runs `v0.1.0`, from before the Django 5.2 upgr
 |---|---|---|---|---|
 | W1.1 | Run the app test suite in CI against PostgreSQL 17, as its own job | **Done** 2026-12-08 · PR #75 | A PR with a failing test shows a red check | ADR-034, ADR-011 · from 6.12, 6.24 |
 | W1.2 | Smoke tests for login, the dashboard and each main screen | **Done** 2026-12-08 · PR #76 | A signed-in GET of each screen returns 200, in `pytest` | ADR-034 · from 6.8 |
-| W1.3 | Only superusers reach the four user-management views | Not started | A signed-in non-superuser gets 403 from the user list, create, update and delete views; tests pin it | ADR-058 · from 2.7 |
+| W1.3 | Only superusers reach the four user-management views | **Done** 2026-12-08 · PR #77 | A signed-in non-superuser gets 403 from the user list, create, update and delete views; tests pin it | ADR-058 · from 2.7 |
 | W1.4 | Deleting a user deactivates the account | Not started | The delete view leaves the user with `is_active=False` and touches no raw material (it deletes a `RawMaterial` today); a regression test pins it | ADR-054 · from 6.7 |
 | W1.5 | Remove the legacy deploy files: the Heroku `Procfile` and `initdb/` | Not started | Both are gone, and the launcher and compose still start the app | ADR-015 · from 7.9 |
 | W1.6 | Make the CI checks required on `main` and `production` | Not started | A PR with a red check cannot merge, on either branch | ADR-010 · from 6.13 |
@@ -66,3 +66,6 @@ review plans each one, moves it to [`docs/roadmap.md`](docs/roadmap.md), or drop
 
 - Deleting a base-recipe line never deletes it: `Br_Ingre_Delete` has no `success_url`, a known
   defect `control/tests.py` pins as an `xfail` citing 6.27. M1 promises no known hole. (W1.1)
+- `settings.html` shows the Users link, and `users.html` its table, on `is_staff`, not
+  `is_superuser`: a staff non-superuser sees a link that answers 403, and a non-staff superuser is
+  told they have no permission. Display only; the views decide access. (W1.3)
