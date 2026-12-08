@@ -114,7 +114,9 @@ CI: `.github/workflows/ci.yml` on every PR into `main`/`production`, its `Tests`
   views. Every view needs a login (`LoginRequiredMiddleware`, 2.17) unless marked
   `@login_not_required`, and `bakery/tests.py` pins that list. Each `control` view also carries its
   own guard, `LoginRequiredMixin` or `@login_required` (2.6): `control/tests.py` drops the
-  middleware and expects every route still closed. **Any signed-in user reaches every
-  `control` view**, and `User_Create`/`User_Update` expose `is_superuser`: W1.3 makes the user views
-  superuser-only (ADR-058), and M2 brings per-bakery roles. Don't patch them as a drive-by.
+  middleware and expects every route still closed. The four user views also carry
+  `SuperuserRequiredMixin` or `@superuser_required`, so a signed-in non-superuser gets 403 there
+  (W1.3, ADR-058); M2 removes that check rather than layering roles on it. **Any signed-in user
+  reaches every other `control` view** until M2 scopes them by bakery and role. Don't patch
+  them as a drive-by.
 - Templates per app (`APP_DIRS = True`); shared static in `bakery/static/`, no bundler.

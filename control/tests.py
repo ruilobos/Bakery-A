@@ -70,6 +70,14 @@ def signed_in(client):
     return user
 
 
+@pytest.fixture
+def superuser(signed_in):
+    # The four user views admit only a superuser until M2 (W1.3, ADR-058).
+    signed_in.is_superuser = True
+    signed_in.save(update_fields=["is_superuser"])
+    return signed_in
+
+
 # Each recipe and product gets two ingredient lines: a to-many in values_list
 # would write one row per line, which is why 1.17 drops the column rather than
 # restoring it.
@@ -308,7 +316,7 @@ def test_each_delete_view_logs_one_delete_event(
 
 
 def test_user_delete_logs_the_raw_material_it_actually_deletes(
-    post, audit_events, signed_in, raw_materials
+    post, audit_events, superuser, raw_materials
 ):
     # Until 6.7, User_Delete's model is RawMaterial; the event names what went.
     material = raw_materials[0]
@@ -316,11 +324,11 @@ def test_user_delete_logs_the_raw_material_it_actually_deletes(
     post("users_delete", material.pk)
 
     assert [without_time(event) for event in audit_events()] == [
-        delete_event(signed_in, RawMaterial, material.pk)
+        delete_event(superuser, RawMaterial, material.pk)
     ]
 
 
-def test_user_create_logs_the_new_user(post, audit_events, signed_in):
+def test_user_create_logs_the_new_user(post, audit_events, superuser):
     data = {"username": "baker", "password": "x", "date_joined": "2026-11-01 08:00"}
 
     assert post("users_create", data=data).status_code == 302
@@ -329,18 +337,18 @@ def test_user_create_logs_the_new_user(post, audit_events, signed_in):
     assert [without_time(event) for event in audit_events()] == [
         {
             "action": "create",
-            "actor": signed_in.pk,
+            "actor": superuser.pk,
             "target": {"model": "auth.user", "pk": user.pk},
         }
     ]
 
 
 def test_user_update_logs_the_names_of_the_changed_fields(
-    post, audit_events, signed_in, baker
+    post, audit_events, superuser, baker
 ):
-    # A signed-in user who is not staff making a superuser: 2.7's problem, now on
-    # record. date_joined's callable default renders a hidden initial the browser
-    # posts.
+    # A superuser granting superuser, which ADR-058 allows, and the record names
+    # the field. date_joined's callable default renders a hidden initial the
+    # browser posts.
     data = {
         "username": "baker",
         "password": baker.password,
@@ -355,7 +363,7 @@ def test_user_update_logs_the_names_of_the_changed_fields(
     assert [without_time(event) for event in audit_events()] == [
         {
             "action": "update",
-            "actor": signed_in.pk,
+            "actor": superuser.pk,
             "target": {"model": "auth.user", "pk": baker.pk},
             "changed": ["is_superuser"],
         }
@@ -372,6 +380,7 @@ def test_a_signed_in_actor_is_logged_by_primary_key(
     assert [event["actor"] for event in audit_events()] == [baker.pk]
 
 
+@pytest.mark.usefixtures("superuser")
 def test_a_failed_write_logs_nothing(post, audit_events):
     assert post("users_create", data={}).status_code == 200
     assert post("raw_materials_delete", 999).status_code == 404
@@ -379,7 +388,8 @@ def test_a_failed_write_logs_nothing(post, audit_events):
     assert audit_events() == []
 
 
-# 2.25: the user views store a hash, never what was typed (ADR-053).
+# 2.25: the user views store a hash, never what was typed (ADR-053). A superuser
+# makes each change, since no one else may (W1.3).
 
 
 def user_update_data(user, password):
@@ -393,6 +403,7 @@ def user_update_data(user, password):
     }
 
 
+@pytest.mark.usefixtures("superuser")
 def test_user_create_stores_a_password_the_user_can_log_in_with(client, post):
     data = {
         "username": "baker",
@@ -407,6 +418,7 @@ def test_user_create_stores_a_password_the_user_can_log_in_with(client, post):
     assert client.login(username="baker", password="Secret-123")
 
 
+@pytest.mark.usefixtures("superuser")
 def test_user_update_hashes_a_changed_password(client, post, baker):
     data = user_update_data(baker, "Secret-123")
 
@@ -418,6 +430,7 @@ def test_user_update_hashes_a_changed_password(client, post, baker):
     assert not client.login(username="baker", password="x")
 
 
+@pytest.mark.usefixtures("superuser")
 def test_user_update_leaves_an_unchanged_password_alone(post, baker):
     # The form shows the stored hash, so leaving it alone posts the hash back.
     stored = baker.password
@@ -429,6 +442,7 @@ def test_user_update_leaves_an_unchanged_password_alone(post, baker):
     assert baker.password == stored
 
 
+@pytest.mark.usefixtures("superuser")
 def test_a_password_change_is_logged_by_name_never_by_value(
     post, audit_events, caplog, baker
 ):
@@ -618,7 +632,7 @@ def test_a_signed_out_visitor_cannot_create_a_user(client):
 # the day it is routed: one that takes an argument fails to reverse until
 # screen_kwargs names its row.
 
-# A superuser's screens: W1.3 refuses anyone else (ADR-058). users_delete, the
+# A superuser's screens: W1.3 refuses anyone else, below (ADR-058). users_delete, the
 # fourth, has its own test below.
 USER_SCREENS = ["users", "users_create", "users_update"]
 
@@ -696,6 +710,54 @@ def test_signing_in_lands_on_the_dashboard(client, baker):
 
     assert response.redirect_chain == [(reverse("control:dashboard"), 302)]
     assert response.status_code == 200
+
+
+# W1.3: until M2, the four user views answer 403 to anyone signed in who is not a
+# superuser (ADR-058). A signed-out visitor is still sent to sign in, above.
+
+USER_VIEWS = [*USER_SCREENS, "users_delete"]
+
+# The escalation ADR-058 closes: a new superuser, or an old account turned into one.
+INTRUDER = {
+    "username": "intruder",
+    "password": "x",
+    "date_joined": "2026-11-01 08:00",
+    "initial-date_joined": "2026-11-01 08:00",
+    "is_active": "on",
+    "is_superuser": "on",
+}
+
+
+def user_view_args(url_name, user):
+    # The update and delete routes name a target; the list and create do not.
+    return [user.pk] if url_name in {"users_update", "users_delete"} else []
+
+
+@pytest.mark.parametrize("is_staff", [False, True], ids=["clerk", "staff"])
+@pytest.mark.parametrize("url_name", USER_VIEWS)
+def test_each_user_view_refuses_a_signed_in_non_superuser(
+    client, signed_in, url_name, is_staff
+):
+    # Staff status opens nothing here: it is the admin's flag (ADR-058's Rejected).
+    signed_in.is_staff = is_staff
+    signed_in.save(update_fields=["is_staff"])
+    url = reverse(f"control:{url_name}", args=user_view_args(url_name, signed_in))
+
+    assert client.get(url).status_code == 403
+
+
+@pytest.mark.parametrize("url_name", USER_VIEWS)
+def test_each_user_view_refuses_a_write_by_a_non_superuser(
+    post, audit_events, signed_in, url_name
+):
+    # The update and delete aim at the clerk's own account.
+    response = post(url_name, *user_view_args(url_name, signed_in), data=INTRUDER)
+
+    assert response.status_code == 403
+    assert audit_events() == []
+    signed_in.refresh_from_db()
+    assert (signed_in.username, signed_in.is_superuser) == ("clerk", False)
+    assert not get_user_model().objects.filter(username="intruder").exists()
 
 
 # 2.15: the Django admin is superuser-only, and each page showing a model's rows

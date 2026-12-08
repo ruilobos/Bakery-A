@@ -1,8 +1,10 @@
 import csv
+from functools import wraps
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.template.defaulttags import register
@@ -641,8 +643,37 @@ def export_products(request):
     return response
 
 
+# Until M2, only a superuser manages users (ADR-058). M2 removes these two guards
+# rather than layering its role check on top of them.
+
+
+class SuperuserRequiredMixin(UserPassesTestMixin):
+    """Refuse a signed-in user who is not a superuser with 403 (ADR-058)."""
+
+    def test_func(self):
+        return self.request.user.is_superuser
+
+
+def superuser_required(view):
+    """
+    Refuse a signed-in user who is not a superuser with 403 (ADR-058).
+
+    Stack it under `login_required`, which sends a signed-out visitor to sign in:
+    stock `user_passes_test` would do that to a signed-in one too, never a 403.
+    """
+
+    @wraps(view)
+    def guarded(request, *args, **kwargs):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        return view(request, *args, **kwargs)
+
+    return guarded
+
+
 # List all web app users
 @login_required
+@superuser_required
 def userslist(request):
     template_name = "users.html"
     context = {}
@@ -668,7 +699,11 @@ class HashedPasswordMixin:
 
 # Create a new user
 class User_Create(
-    LoginRequiredMixin, HashedPasswordMixin, AuditedSaveMixin, CreateView
+    LoginRequiredMixin,
+    SuperuserRequiredMixin,
+    HashedPasswordMixin,
+    AuditedSaveMixin,
+    CreateView,
 ):
     model = get_user_model()
     fields = "__all__"
@@ -678,7 +713,11 @@ class User_Create(
 
 # Update a User
 class User_Update(
-    LoginRequiredMixin, HashedPasswordMixin, AuditedSaveMixin, UpdateView
+    LoginRequiredMixin,
+    SuperuserRequiredMixin,
+    HashedPasswordMixin,
+    AuditedSaveMixin,
+    UpdateView,
 ):
     model = get_user_model()
     fields = "__all__"
@@ -687,7 +726,9 @@ class User_Update(
 
 
 # Delete a User
-class User_Delete(LoginRequiredMixin, AuditedDeleteMixin, DeleteView):
+class User_Delete(
+    LoginRequiredMixin, SuperuserRequiredMixin, AuditedDeleteMixin, DeleteView
+):
     model = RawMaterial
     template_name = "delete_user.html"
     success_url = reverse_lazy("control:users")
