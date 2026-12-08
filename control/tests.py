@@ -613,6 +613,91 @@ def test_a_signed_out_visitor_cannot_create_a_user(client):
     assert not get_user_model().objects.filter(username="intruder").exists()
 
 
+# W1.2: every screen answers a signed-in GET with 200, the automated form of 19.4's
+# manual walk (6.8). The screens come from the URLconf, so a new one is covered
+# the day it is routed: one that takes an argument fails to reverse until
+# screen_kwargs names its row.
+
+# A superuser's screens: W1.3 refuses anyone else (ADR-058). users_delete, the
+# fourth, has its own test below.
+USER_SCREENS = ["users", "users_create", "users_update"]
+
+
+@pytest.fixture
+def screen_kwargs(raw_materials, baker):
+    # A recipe and a product with a line each, so every list and cost loop runs.
+    material = raw_materials[0]
+    recipe_line = base_recipe_line(raw_materials)
+    cake_line = product_line(raw_materials)
+    recipe, cake = recipe_line.base_recipe, cake_line.product
+    return {
+        "raw_materials": {"pk": material.categorie},
+        "raw_materials_update": {"pk": material.pk},
+        "raw_materials_delete": {"pk": material.pk},
+        "supplier_update": {"pk": material.supplier.pk},
+        "supplier_delete": {"pk": material.supplier.pk},
+        "br_ingre_create": {"pk": recipe.pk},
+        "br_ingre_update": {"pk": recipe_line.pk},
+        "br_ingre_delete": {"pk": recipe_line.pk},
+        "base_recipe": {"pk": recipe.pk},
+        "base_recipe_update": {"pk": recipe.pk},
+        "base_recipe_delete": {"pk": recipe.pk},
+        "pro_ingre_create": {"pk": cake.pk},
+        "pro_ingre_update": {"pk": cake_line.pk},
+        "pro_ingre_delete": {"pk": cake_line.pk},
+        "products": {"pk": cake.categorie},
+        "products_update": {"pk": cake.pk},
+        "products_delete": {"pk": cake.pk},
+        "users_update": {"pk": baker.pk},
+    }
+
+
+def get_screen(client, url_name, screen_kwargs):
+    url = reverse(f"control:{url_name}", kwargs=screen_kwargs.get(url_name))
+    return client.get(url)
+
+
+@pytest.mark.usefixtures("signed_in")
+@pytest.mark.parametrize(
+    "url_name",
+    [name for name in CONTROL_ROUTES if name not in {*USER_SCREENS, "users_delete"}],
+)
+def test_every_control_screen_answers_a_signed_in_user(client, screen_kwargs, url_name):
+    assert get_screen(client, url_name, screen_kwargs).status_code == 200
+
+
+@pytest.mark.parametrize("url_name", USER_SCREENS)
+def test_every_user_screen_answers_a_superuser(admin_client, screen_kwargs, url_name):
+    assert get_screen(admin_client, url_name, screen_kwargs).status_code == 200
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="W1.4: User_Delete's model is RawMaterial, so it never shows the user",
+)
+def test_the_user_delete_screen_asks_about_the_user(admin_client, baker):
+    response = admin_client.get(reverse("control:users_delete", args=[baker.pk]))
+
+    assert response.status_code == 200
+    assert response.context["object"] == baker
+
+
+@pytest.mark.parametrize("url_name", ["login", "password_reset"])
+def test_each_sign_in_screen_answers_a_signed_out_visitor(client, url_name):
+    # The sign-in page, and the reset its "Lost password?" link opens.
+    assert client.get(reverse(url_name)).status_code == 200
+
+
+def test_signing_in_lands_on_the_dashboard(client, baker):
+    data = {"username": "baker", "password": "x"}
+
+    response = client.post(reverse("login"), data, follow=True)
+
+    assert response.redirect_chain == [(reverse("control:dashboard"), 302)]
+    assert response.status_code == 200
+
+
 # 2.15: the Django admin is superuser-only, and each page showing a model's rows
 # logs who opened it (ADR-019, ADR-052).
 
