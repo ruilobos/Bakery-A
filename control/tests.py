@@ -17,6 +17,7 @@ from django.contrib.auth.models import Group, Permission
 from django.core import serializers
 from django.core.exceptions import ImproperlyConfigured
 from django.db.models import F
+from django.test import Client
 from django.urls import reverse
 from django.utils.crypto import salted_hmac
 from pytest_django.asserts import assertContains, assertNotContains
@@ -315,17 +316,79 @@ def test_each_delete_view_logs_one_delete_event(
     ]
 
 
-def test_user_delete_logs_the_raw_material_it_actually_deletes(
-    post, audit_events, superuser, raw_materials
-):
-    # Until 6.7, User_Delete's model is RawMaterial; the event names what went.
-    material = raw_materials[0]
+# W1.4: until 11.9 an account is deactivated, never deleted, so the trail's ids
+# keep naming someone (ADR-054). The view's model was RawMaterial, so it deleted
+# whichever raw material shared the account's primary key.
 
-    post("users_delete", material.pk)
+
+def test_user_delete_deactivates_the_account_and_touches_no_raw_material(
+    post, superuser, baker
+):
+    # The very row the old view deleted.
+    material = RawMaterial.objects.create(
+        pk=baker.pk,
+        description="Flour",
+        supplier=Supplier.objects.create(name="Mill & Co", phone=12345678),
+        categorie="DRY GOODS",
+        price=Decimal("1.20"),
+        quantity="25",
+        unit="KG",
+    )
+
+    assert post("users_delete", baker.pk).status_code == 302
+
+    baker.refresh_from_db()
+    assert not baker.is_active
+    assert RawMaterial.objects.filter(pk=material.pk).exists()
+
+
+def test_a_deactivated_account_can_no_longer_sign_in(post, superuser, baker):
+    open_session = Client()
+    open_session.force_login(baker)
+    dashboard = reverse("control:dashboard")
+    assert open_session.get(dashboard).status_code == 200
+
+    post("users_delete", baker.pk)
+
+    assert not Client().login(username="baker", password="x")
+    # The session already open is signed out on its next request.
+    response = open_session.get(dashboard)
+    assert response.status_code == 302
+    assert response.url == f"{reverse('login')}?next={dashboard}"
+
+
+def test_user_delete_logs_an_update_of_is_active(post, audit_events, superuser, baker):
+    # The event User_Update logs when is_active is unticked (ADR-052).
+    post("users_delete", baker.pk)
 
     assert [without_time(event) for event in audit_events()] == [
-        delete_event(superuser, RawMaterial, material.pk)
+        {
+            "action": "update",
+            "actor": superuser.pk,
+            "target": {"model": "auth.user", "pk": baker.pk},
+            "changed": ["is_active"],
+        }
     ]
+
+
+def test_deactivating_an_inactive_account_logs_nothing(
+    post, audit_events, superuser, baker
+):
+    baker.is_active = False
+    baker.save(update_fields=["is_active"])
+
+    assert post("users_delete", baker.pk).status_code == 302
+
+    assert audit_events() == []
+
+
+def test_an_http_delete_leaves_the_account_alone(client, superuser, baker):
+    # A DeleteView answers DELETE by deleting the row, past any POST override.
+    url = reverse("control:users_delete", args=[baker.pk])
+
+    assert client.delete(url).status_code == 405
+
+    assert get_user_model().objects.filter(pk=baker.pk, is_active=True).exists()
 
 
 def test_user_create_logs_the_new_user(post, audit_events, superuser):
@@ -685,16 +748,11 @@ def test_every_user_screen_answers_a_superuser(admin_client, screen_kwargs, url_
     assert get_screen(admin_client, url_name, screen_kwargs).status_code == 200
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="W1.4: User_Delete's model is RawMaterial, so it never shows the user",
-)
 def test_the_user_delete_screen_asks_about_the_user(admin_client, baker):
     response = admin_client.get(reverse("control:users_delete", args=[baker.pk]))
 
-    assert response.status_code == 200
     assert response.context["object"] == baker
+    assertContains(response, "Are you sure you want to deactivate baker?")
 
 
 @pytest.mark.parametrize("url_name", ["login", "password_reset"])
@@ -757,6 +815,7 @@ def test_each_user_view_refuses_a_write_by_a_non_superuser(
     assert audit_events() == []
     signed_in.refresh_from_db()
     assert (signed_in.username, signed_in.is_superuser) == ("clerk", False)
+    assert signed_in.is_active
     assert not get_user_model().objects.filter(username="intruder").exists()
 
 

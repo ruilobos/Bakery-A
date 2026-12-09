@@ -109,6 +109,7 @@
                       <th>Groups</th>
                       <th>User Permissions</th>
                       <th>Staff</th>
+                      <th>Active</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -119,6 +120,7 @@
                         <td>{{ user.groups }}</td>
                         <td>{{ user.user_permissions }}</td>
                         <td>{{ user.is_staff }}</td>
+                        <td>{{ user.is_active }}</td>
                       </tr>
                     {% empty %}
                       <div class="my-5">
