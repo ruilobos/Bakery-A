@@ -5,14 +5,15 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.template.defaulttags import register
 from django.urls import reverse_lazy
+from django.views.generic.detail import DetailView
 from django.views.generic.edit import CreateView, DeleteView, UpdateView
 from django.views.generic.list import ListView
 
-from bakery.audit import AuditedDeleteMixin, AuditedSaveMixin
+from bakery.audit import AuditedDeleteMixin, AuditedSaveMixin, record
 
 from .models import (
     BaseRecipe,
@@ -725,10 +726,19 @@ class User_Update(
     success_url = reverse_lazy("control:users")
 
 
-# Delete a User
-class User_Delete(
-    LoginRequiredMixin, SuperuserRequiredMixin, AuditedDeleteMixin, DeleteView
-):
-    model = RawMaterial
+# "Delete" a User: until 11.9 the account is deactivated, never deleted, so the
+# ids in the audit trail keep naming someone (ADR-054). Not a DeleteView, which
+# would still delete on an HTTP DELETE: this view has no method that deletes.
+class User_Delete(LoginRequiredMixin, SuperuserRequiredMixin, DetailView):
+    model = get_user_model()
     template_name = "delete_user.html"
     success_url = reverse_lazy("control:users")
+
+    def post(self, request, *args, **kwargs):
+        user = self.get_object()
+        if user.is_active:
+            user.is_active = False
+            user.save(update_fields=["is_active"])
+            # The event User_Update logs for the same change (ADR-052).
+            record("update", request.user, user, user.pk, changed=["is_active"])
+        return HttpResponseRedirect(self.success_url)
