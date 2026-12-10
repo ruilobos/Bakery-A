@@ -56,7 +56,7 @@ release it — `production` still runs `v0.1.0`, from before the Django 5.2 upgr
 | W1.3 | Only superusers reach the four user-management views | **Done** 2026-12-08 · PR #77 | A signed-in non-superuser gets 403 from the user list, create, update and delete views; tests pin it | ADR-058 · from 2.7 |
 | W1.4 | Deleting a user deactivates the account | **Done** 2026-12-09 · PR #78 | The delete view leaves the user with `is_active=False` and touches no raw material (it deletes a `RawMaterial` today); a regression test pins it | ADR-054 · from 6.7 |
 | W1.5 | Remove the legacy deploy files: the Heroku `Procfile` and `initdb/` | **Done** 2026-12-09 · PR #79 | Both are gone, and the launcher and compose still start the app | ADR-015 · from 7.9 |
-| W1.6 | Make the CI checks required on `main` and `production` | In progress | A PR with a red check cannot merge, on either branch | ADR-010 · from 6.13 |
+| W1.6 | Make the CI checks required on `main` and `production` | **Done** 2026-12-10 · PR #82 | A PR with a red check cannot merge, on either branch | ADR-010 · from 6.13 |
 | W1.7 | Release `v0.2.0` | Not started | `production` matches the `main` that was verified, and the tag and GitHub Release exist | ADR-042, ADR-050 · from 6.26 |
 
 ## Inbox
