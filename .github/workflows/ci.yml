@@ -7,7 +7,10 @@
 # a `docker build` of the deploy image (ADR-004), the `scripts/` tooling tests, a
 # check that the hashed locks match their `.in` files, and a check that no PR
 # changes the frozen backlog in `docs/archive/` (ADR-057). Each job is its own
-# check, advisory until W1.6 makes them required.
+# check, and W1.6 made every one required on both branches (ADR-010): the
+# `main` and `production` rulesets list each job's `name:`, pinned to GitHub
+# Actions. Renaming a job blocks every PR until its ruleset entry is renamed too;
+# a new job stays advisory until it is added there.
 #
 # No deploy step: there is no host yet. When there is, deploys will come from
 # Railway watching `production` (ADR-031), never from CI.

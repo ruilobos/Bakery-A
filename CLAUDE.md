@@ -73,7 +73,9 @@ docker compose up --build                      # production image (DEBUG=False):
 ```
 
 CI: `.github/workflows/ci.yml` on every PR into `main`/`production`, its `Tests` job running
-`pytest` against a `postgres:17` service (W1.1); `release.yml` tags releases.
+`pytest` against a `postgres:17` service (W1.1); `release.yml` tags releases. Every `ci.yml` job,
+and `release.yml`'s `Validate release PR` on `production`, is a required check in the branch
+rulesets (W1.6): renaming or adding a job means changing the ruleset too.
 
 ## Settings (ADR-028)
 

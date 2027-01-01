@@ -5,8 +5,8 @@
 # scripts/release_version.py holds the rule for which versions may follow.
 #
 # A release PR merges `main` into `production` with "Create a merge commit",
-# never squash (ADR-041). `check` validates it while open, and is advisory until
-# 6.13 makes it a required status check; `publish` runs on the merge itself.
+# never squash (ADR-041). `check` validates it while open, and is a required
+# status check on `production` (W1.6); `publish` runs on the merge itself.
 #
 # If `publish` fails after a merge, `production` is untagged until fixed: correct
 # the release PR's title and re-run the job. It re-reads the title, and a commit
